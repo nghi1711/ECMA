@@ -15,9 +15,9 @@ public sealed class UsersController(UserManagementService service) : Controller
     public async Task<IActionResult> Index(string? keyword, string? role, string? status)
     {
         keyword = this.RawQuery("keyword"); role = this.RawQuery("role"); status = this.RawQuery("status");
-        if (!QueryParameters.TryPage(this.RawQuery("page"), out var page)) return BadRequest("Tham số trang không hợp lệ");
+        if (!QueryParameters.TryPage(this.RawQuery("page"), out var page)) return this.StatusView(400, "Tham số trang không hợp lệ");
         if (new[] { "keyword", "role", "status" }.Any(k => Request.Query.TryGetValue(k, out var values) && values.Count > 1))
-            return BadRequest("Bộ lọc không hợp lệ");
+            return this.StatusView(400, "Bộ lọc không hợp lệ");
         var result = await service.ListAsync(this.CurrentUserId() ?? Guid.Empty, keyword, role, status, page, HttpContext.RequestAborted);
         if (!result.IsSuccess) return this.StatusView(result.Error!);
         return View(new UsersPage { Items = result.Value!, Keyword = keyword, Role = role, Status = status, Page = page });
@@ -28,7 +28,7 @@ public sealed class UsersController(UserManagementService service) : Controller
     {
         if (!Enum.TryParse<UserRole>(role, false, out var newRole) || !Enum.GetNames<UserRole>().Contains(role, StringComparer.Ordinal) ||
             !Enum.TryParse<UserStatus>(status, false, out var newStatus) || !Enum.GetNames<UserStatus>().Contains(status, StringComparer.Ordinal))
-            return BadRequest("Dữ liệu không hợp lệ");
+            return this.StatusView(400, "Dữ liệu không hợp lệ", "/admin/users", "Quản lý người dùng");
         var result = await service.ChangeAsync(this.CurrentUserId() ?? Guid.Empty, id, newRole, newStatus, HttpContext.RequestAborted);
         if (!result.IsSuccess) return this.StatusView(result.Error!, "/admin/users", "Quản lý người dùng");
         TempData["SuccessMessage"] = "Đã cập nhật tài khoản";

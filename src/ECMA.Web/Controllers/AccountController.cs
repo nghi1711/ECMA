@@ -77,7 +77,7 @@ public sealed class AccountController(AuthService auth, AuthSessionStore session
     public async Task<IActionResult> Profile()
     {
         var result = await auth.GetProfileAsync(CurrentUserId(), HttpContext.RequestAborted);
-        if (!result.IsSuccess) return NotFound("Không tìm thấy dữ liệu");
+        if (!result.IsSuccess) return this.StatusView(404, "Không tìm thấy dữ liệu", Url.Action(nameof(Profile)), "Về trang cá nhân");
         return View(new ProfileViewModel { Username = result.Value!.Username, FullName = result.Value.FullName, Role = result.Value.Role });
     }
 
@@ -85,7 +85,7 @@ public sealed class AccountController(AuthService auth, AuthSessionStore session
     public async Task<IActionResult> Profile([Bind(nameof(ProfileViewModel.FullName))] ProfileViewModel model)
     {
         var profile = await auth.GetProfileAsync(CurrentUserId(), HttpContext.RequestAborted);
-        if (!profile.IsSuccess) return NotFound("Không tìm thấy dữ liệu");
+        if (!profile.IsSuccess) return this.StatusView(404, "Không tìm thấy dữ liệu", Url.Action(nameof(Profile)), "Về trang cá nhân");
         model = new ProfileViewModel
         {
             Username = profile.Value!.Username,

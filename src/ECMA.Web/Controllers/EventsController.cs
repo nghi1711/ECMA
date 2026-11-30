@@ -26,7 +26,7 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
             var value = context.RouteData.Values[parameter.Name]?.ToString();
             if (value is not null && !Guid.TryParse(value, out _))
             {
-                context.Result = BadRequest("Dữ liệu không hợp lệ");
+                context.Result = this.StatusView(400, "Dữ liệu không hợp lệ");
                 return;
             }
         }
@@ -38,9 +38,9 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     public async Task<IActionResult> Index(string? keyword = null, string? type = null, string? status = null)
     {
         keyword = this.RawQuery("keyword"); type = this.RawQuery("type"); status = this.RawQuery("status");
-        if (!QueryParameters.TryPage(this.RawQuery("page"), out var page)) return BadRequest("Tham số trang không hợp lệ");
-        if (HasRepeatedQueryValue("type") || HasRepeatedQueryValue("status")) return BadRequest("Bộ lọc không hợp lệ");
-        if (HasRepeatedQueryValue("keyword")) return BadRequest("Từ khóa không hợp lệ");
+        if (!QueryParameters.TryPage(this.RawQuery("page"), out var page)) return this.StatusView(400, "Tham số trang không hợp lệ");
+        if (HasRepeatedQueryValue("type") || HasRepeatedQueryValue("status")) return this.StatusView(400, "Bộ lọc không hợp lệ");
+        if (HasRepeatedQueryValue("keyword")) return this.StatusView(400, "Từ khóa không hợp lệ");
 
         var result = await events.ListAsync(Actor(), new(keyword, type, status, page), HttpContext.RequestAborted);
         if (!result.IsSuccess) return ErrorResult(result.Error!);
@@ -90,7 +90,7 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
         if (!result.Value!.CanManage) return this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
         return result.Value!.Status == EffectiveEventStatus.Draft
             ? View(ToEventForm(result.Value))
-            : Conflict("Sự kiện không ở trạng thái bản nháp");
+            : this.StatusView(409, "Sự kiện không ở trạng thái bản nháp");
     }
 
     [HttpPost("{id}/edit-draft"), ValidateAntiForgeryToken]
@@ -111,10 +111,10 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     {
         var result = await events.GetAsync(Actor(), id, HttpContext.RequestAborted);
         if (!result.IsSuccess) return ErrorResult(result.Error!);
-        if (!result.Value!.CanManage) return StatusCode(StatusCodes.Status403Forbidden, "Bạn không có quyền thực hiện thao tác này");
+        if (!result.Value!.CanManage) return this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
         return CanChangePublished(result.Value)
             ? View(ToPublishedForm(result.Value))
-            : Conflict("Sự kiện không còn cho phép chỉnh sửa");
+            : this.StatusView(409, "Sự kiện không còn cho phép chỉnh sửa");
     }
 
     [HttpPost("{id}/edit-published"), ValidateAntiForgeryToken]
@@ -139,10 +139,10 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     {
         var result = await events.GetAsync(Actor(), id, HttpContext.RequestAborted);
         if (!result.IsSuccess) return ErrorResult(result.Error!);
-        if (!result.Value!.CanManage) return StatusCode(StatusCodes.Status403Forbidden, "Bạn không có quyền thực hiện thao tác này");
+        if (!result.Value!.CanManage) return this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
         return CanChangePublished(result.Value)
             ? View(new CancelEventViewModel { EventId = id })
-            : Conflict("Không thể hủy sự kiện đã bắt đầu");
+            : this.StatusView(409, "Không thể hủy sự kiện đã bắt đầu");
     }
 
     [HttpPost("{id}/cancel"), ValidateAntiForgeryToken]
@@ -175,7 +175,7 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
         if (!result.Value!.CanManage) return this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
         return result.Value!.Status == EffectiveEventStatus.Draft
             ? View(new AgendaFormViewModel { EventId = eventId })
-            : Conflict("Chương trình đã bị khóa");
+            : this.StatusView(409, "Chương trình đã bị khóa");
     }
 
     [HttpPost("{eventId}/agenda/add"), ValidateAntiForgeryToken]
@@ -197,7 +197,7 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
         var result = await events.GetAsync(Actor(), eventId, HttpContext.RequestAborted);
         if (!result.IsSuccess) return ErrorResult(result.Error!);
         if (!result.Value!.CanManage) return this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
-        if (result.Value!.Status != EffectiveEventStatus.Draft) return Conflict("Chương trình đã bị khóa");
+        if (result.Value!.Status != EffectiveEventStatus.Draft) return this.StatusView(409, "Chương trình đã bị khóa");
         var item = result.Value.Agenda.SingleOrDefault(x => x.Id == itemId);
         return item is null ? NotFound("Không tìm thấy dữ liệu") : View(new AgendaFormViewModel
         {
