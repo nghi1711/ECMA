@@ -10,11 +10,18 @@ namespace ECMA.Infrastructure.Data;
 public sealed class TestDataSeeder(EcmaDbContext db, IPasswordService passwords, ISecurityStampGenerator stamps, IClock clock)
 {
     public const string Password = "EcmaTest123";
+
+    // Whole-token match on _/- separators: ecma_test / ecma_test_web / ecma-dev pass;
+    // ecma_latest / ecma_contest / devices_prod fail. ponytail: no fixed allowlist / widen if a real DB name needs it.
+    public static bool IsDisposableDatabaseName(string name) =>
+        name.Split(['_', '-'], StringSplitOptions.RemoveEmptyEntries)
+            .Any(token => token.Equals("dev", StringComparison.OrdinalIgnoreCase) || token.Equals("test", StringComparison.OrdinalIgnoreCase));
+
     public void RequireDisposableDatabase()
     {
         var name = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()).Database ?? "";
-        if (!name.Contains("test", StringComparison.OrdinalIgnoreCase) && !name.Contains("dev", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Chỉ được seed/reset kiểm thử trên CSDL có tên chứa dev hoặc test.");
+        if (!IsDisposableDatabaseName(name))
+            throw new InvalidOperationException("Chỉ được seed/reset kiểm thử trên CSDL có tên chứa token dev hoặc test.");
     }
 
     public async Task SeedAsync(CancellationToken ct = default)
@@ -31,7 +38,7 @@ public sealed class TestDataSeeder(EcmaDbContext db, IPasswordService passwords,
         };
         foreach (var (username, role, status) in definitions)
             if (!await db.Users.AnyAsync(x => x.Username == username, ct))
-                db.Users.Add(new User(username, passwords.HashPassword(Password), stamps.GenerateStamp(), "Kiểm thử " + username, role, status));
+                db.Users.Add(new User(username, passwords.HashPassword(Password), stamps.GenerateStamp(), "Kiểm thử " + username, role, status, clock.UtcNow));
         await db.SaveChangesAsync(ct);
         var owner = await db.Users.SingleAsync(x => x.Username == "organizer_one", ct);
         if (await db.Events.AnyAsync(x => x.OwnerId == owner.Id, ct)) { await tx.CommitAsync(ct); return; }
