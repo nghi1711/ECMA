@@ -87,7 +87,7 @@ public sealed partial class PostgresIntegrationTests : IAsyncLifetime
             var attendee = await AddUserAsync(UserRole.Attendee);
 
             await using var scope = Scope();
-            var cancel = new EventService(scope.Unit, _clock).CancelAsync(new EventActor(owner, UserRole.Organizer), item, "Thời tiết xấu");
+            var cancel = new EventService(scope.Unit, _clock).CancelAsync(new EventActor(owner, UserRole.Organizer), item, "Thời tiết xấu", TestContext.Current.CancellationToken);
             var register = RegisterAsync(attendee, item);
             await Task.WhenAll(cancel, register);
 
@@ -116,10 +116,10 @@ public sealed partial class PostgresIntegrationTests : IAsyncLifetime
         Assert.True((await RegisterAsync(stays, item)).IsSuccess);
         var leftRegistration = (await RegisterAsync(left, item)).Value!;
         await using (var scope = Scope())
-            Assert.True((await new RegistrationService(scope.Unit, _clock, new RegistrationCodeGenerator()).CancelOwnAsync(left, item, leftRegistration.RegistrationId)).IsSuccess);
+            Assert.True((await new RegistrationService(scope.Unit, _clock, new RegistrationCodeGenerator()).CancelOwnAsync(left, item, leftRegistration.RegistrationId, TestContext.Current.CancellationToken)).IsSuccess);
 
         await using (var scope = Scope())
-            Assert.True((await new EventService(scope.Unit, _clock).CancelAsync(new EventActor(owner, UserRole.Organizer), item, "Lý do hủy")).IsSuccess);
+            Assert.True((await new EventService(scope.Unit, _clock).CancelAsync(new EventActor(owner, UserRole.Organizer), item, "Lý do hủy", TestContext.Current.CancellationToken)).IsSuccess);
 
         await using var context = Context();
         var rows = await context.Registrations.Where(x => x.EventId == item).ToListAsync(TestContext.Current.CancellationToken);
@@ -176,8 +176,8 @@ public sealed partial class PostgresIntegrationTests : IAsyncLifetime
 
         await using var scope = Scope();
         var service = new RegistrationService(scope.Unit, _clock, new RegistrationCodeGenerator());
-        var byCode = (await service.ListParticipantsAsync(owner, item, new ParticipantListRequest(Keyword: code.ToLowerInvariant()))).Value!;
-        var byName = (await service.ListParticipantsAsync(owner, item, new ParticipantListRequest(Keyword: "BÌNH"))).Value!;
+        var byCode = (await service.ListParticipantsAsync(owner, item, new ParticipantListRequest(Keyword: code.ToLowerInvariant()), TestContext.Current.CancellationToken)).Value!;
+        var byName = (await service.ListParticipantsAsync(owner, item, new ParticipantListRequest(Keyword: "BÌNH"), TestContext.Current.CancellationToken)).Value!;
 
         Assert.Equal("Nguyễn Văn An", Assert.Single(byCode.Items).FullName);
         Assert.Equal("Trần Thị Bình", Assert.Single(byName.Items).FullName);
@@ -202,7 +202,7 @@ public sealed partial class PostgresIntegrationTests : IAsyncLifetime
         await using (var scope = Scope())
         {
             var result = await new EventService(scope.Unit, _clock).AddAgendaAsync(new EventActor(owner, UserRole.Organizer), draft.Id,
-                new AgendaData("Khai mạc", "Diễn giả: A", start, start.AddMinutes(30)));
+                new AgendaData("Khai mạc", "Diễn giả: A", start, start.AddMinutes(30)), TestContext.Current.CancellationToken);
             Assert.True(result.IsSuccess, result.Error?.Message);
         }
 
@@ -239,7 +239,7 @@ public sealed partial class PostgresIntegrationTests : IAsyncLifetime
     private async Task<Guid> AddUserAsync(UserRole role, string fullName = "Người dùng kiểm thử")
     {
         await using var context = Context();
-        var user = new User("u" + Guid.NewGuid().ToString("N")[..12], "hash", "stamp", fullName, role, UserStatus.Active);
+        var user = new User("u" + Guid.NewGuid().ToString("N")[..12], "hash", "stamp", fullName, role, UserStatus.Active, _clock.UtcNow);
         context.Users.Add(user);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         return user.Id;

@@ -15,6 +15,8 @@ public class AuthServiceTests
     private readonly Mock<IUnitOfWork> _mockUnitOfWork = new();
     private readonly Mock<IPasswordService> _mockPasswords = new();
     private readonly Mock<ISecurityStampGenerator> _mockStamps = new();
+    private readonly Mock<IClock> _mockClock = new();
+    private readonly DateTime _now = new(2026, 11, 29, 3, 0, 0, DateTimeKind.Utc);
 
     private const string LoginFailure = "Không thể đăng nhập. Kiểm tra thông tin hoặc trạng thái tài khoản";
 
@@ -22,7 +24,8 @@ public class AuthServiceTests
 
     public AuthServiceTests()
     {
-        _service = new AuthService(_mockUnitOfWork.Object, _mockPasswords.Object, _mockStamps.Object);
+        _mockClock.Setup(c => c.UtcNow).Returns(_now);
+        _service = new AuthService(_mockUnitOfWork.Object, _mockPasswords.Object, _mockStamps.Object, _mockClock.Object);
     }
 
     [Fact]
@@ -43,6 +46,23 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public async Task RegisterAsync_ValidRequest_UsesClockForCreatedAt()
+    {
+        var request = new RegisterRequest("testuser", "Test User", "Password123", "Password123");
+        _mockStamps.Setup(s => s.GenerateStamp()).Returns("stamp123");
+        _mockUnitOfWork.Setup(u => u.Users.UsernameExistsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        User? added = null;
+        _mockUnitOfWork.Setup(u => u.Users.Add(It.IsAny<User>())).Callback<User>(u => added = u);
+
+        var result = await _service.RegisterAsync(request, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(added);
+        Assert.Equal(_mockClock.Object.UtcNow, added!.CreatedAt);
+    }
+
+    [Fact]
     public async Task RegisterAsync_DuplicateUsername_ReturnsFailure()
     {
         var request = new RegisterRequest("testuser", "Test User", "Password123", "Password123");
@@ -58,7 +78,7 @@ public class AuthServiceTests
     [Fact]
     public async Task LoginAsync_ValidCredentials_ReturnsUserProfile()
     {
-        var user = new User("testuser", "hash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active);
+        var user = new User("testuser", "hash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
         _mockPasswords.Setup(p => p.VerifyPassword(It.IsAny<string>(), It.IsAny<string>()))
@@ -75,7 +95,7 @@ public class AuthServiceTests
     [Fact]
     public async Task LoginAsync_InactiveUser_ReturnsFailure()
     {
-        var user = new User("testuser", "hash", "stamp", "Test User", UserRole.Attendee, UserStatus.Inactive);
+        var user = new User("testuser", "hash", "stamp", "Test User", UserRole.Attendee, UserStatus.Inactive, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByUsernameAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
 
@@ -88,7 +108,7 @@ public class AuthServiceTests
     [Fact]
     public async Task ChangePasswordAsync_ValidRequest_UpdatesPassword()
     {
-        var user = new User("testuser", "oldhash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active);
+        var user = new User("testuser", "oldhash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
         _mockPasswords.Setup(p => p.VerifyPassword("OldPassword", "oldhash"))
@@ -111,7 +131,7 @@ public class AuthServiceTests
     [Fact]
     public async Task ChangePasswordAsync_ConcurrentChange_ReturnsSafeFailure()
     {
-        var user = new User("testuser", "oldhash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active);
+        var user = new User("testuser", "oldhash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
         _mockPasswords.Setup(p => p.VerifyPassword("OldPassword", "oldhash")).Returns(PasswordVerificationResult.Verified);
         _mockPasswords.Setup(p => p.HashPassword("NewPassword123")).Returns("newhash");
@@ -132,7 +152,7 @@ public class AuthServiceTests
     [Fact]
     public async Task ChangePasswordAsync_WrongCurrentPassword_ReturnsFailure()
     {
-        var user = new User("testuser", "oldhash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active);
+        var user = new User("testuser", "oldhash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
         _mockPasswords.Setup(p => p.VerifyPassword("WrongPassword", "oldhash"))
@@ -162,7 +182,7 @@ public class AuthServiceTests
     [Fact]
     public async Task UpdateProfileAsync_ValidRequest_UpdatesFullName()
     {
-        var user = new User("testuser", "hash", "stamp", "Old Name", UserRole.Attendee, UserStatus.Active);
+        var user = new User("testuser", "hash", "stamp", "Old Name", UserRole.Attendee, UserStatus.Active, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
 
@@ -179,7 +199,7 @@ public class AuthServiceTests
     [InlineData("tester01", "")]             // empty password
     public async Task LoginAsync_InvalidShape_IsGenericValidationFailureBeforeLookup(string username, string password)
     {
-        var result = await _service.LoginAsync(new LoginRequest(username, password));
+        var result = await _service.LoginAsync(new LoginRequest(username, password), TestContext.Current.CancellationToken);
 
         Assert.False(result.IsSuccess);
         Assert.Equal("Login", result.Error!.Code);
@@ -202,7 +222,7 @@ public class AuthServiceTests
     [Fact]
     public async Task LoginAsync_WrongPassword_UsesSameGenericMessage()
     {
-        var user = new User("testuser", "hash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active);
+        var user = new User("testuser", "hash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByUsernameAsync("testuser", It.IsAny<CancellationToken>())).ReturnsAsync(user);
         _mockPasswords.Setup(p => p.VerifyPassword("WrongPass1", "hash")).Returns(PasswordVerificationResult.Failed);
 
@@ -215,7 +235,7 @@ public class AuthServiceTests
     [Fact]
     public async Task LoginAsync_NeedsRehash_UpdatesPasswordWithSameStamp()
     {
-        var user = new User("testuser", "oldhash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active);
+        var user = new User("testuser", "oldhash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByUsernameAsync("testuser", It.IsAny<CancellationToken>())).ReturnsAsync(user);
         _mockPasswords.Setup(p => p.VerifyPassword("Password123", "oldhash")).Returns(PasswordVerificationResult.VerifiedNeedsRehash);
         _mockPasswords.Setup(p => p.HashPassword("Password123")).Returns("newhash");
@@ -264,8 +284,8 @@ public class AuthServiceTests
         _mockUnitOfWork.Setup(u => u.Users.FindByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((User?)null);
 
-        var shortName = await _service.UpdateProfileAsync(Guid.NewGuid(), "A");
-        var missing = await _service.UpdateProfileAsync(Guid.NewGuid(), "Trần Thị Bình");
+        var shortName = await _service.UpdateProfileAsync(Guid.NewGuid(), "A", TestContext.Current.CancellationToken);
+        var missing = await _service.UpdateProfileAsync(Guid.NewGuid(), "Trần Thị Bình", TestContext.Current.CancellationToken);
 
         Assert.Equal("FullName", shortName.Error!.Code);
         Assert.Equal("Họ tên phải dài từ 2 đến 100 ký tự", shortName.Error.Message);
@@ -276,16 +296,16 @@ public class AuthServiceTests
     public async Task ChangePasswordAsync_ValidatesNewPasswordBeforeLoadingUser()
     {
         Assert.Equal("NewPassword", (await _service.ChangePasswordAsync(
-            Guid.NewGuid(), new ChangePasswordRequest("Old", "short", "short"))).Error!.Code);
+            Guid.NewGuid(), new ChangePasswordRequest("Old", "short", "short"), TestContext.Current.CancellationToken)).Error!.Code);
         Assert.Equal("ConfirmNewPassword", (await _service.ChangePasswordAsync(
-            Guid.NewGuid(), new ChangePasswordRequest("Old", "NewPassword123", "NewPassword124"))).Error!.Code);
+            Guid.NewGuid(), new ChangePasswordRequest("Old", "NewPassword123", "NewPassword124"), TestContext.Current.CancellationToken)).Error!.Code);
         _mockUnitOfWork.Verify(u => u.Users.FindByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task ChangePasswordAsync_ReusingCurrentPassword_IsRejected()
     {
-        var user = new User("testuser", "hash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active);
+        var user = new User("testuser", "hash", "stamp", "Test User", UserRole.Attendee, UserStatus.Active, _now);
         _mockUnitOfWork.Setup(u => u.Users.FindByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
         _mockPasswords.Setup(p => p.VerifyPassword("Password123", "hash")).Returns(PasswordVerificationResult.Verified);
 

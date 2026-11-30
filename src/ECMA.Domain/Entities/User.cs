@@ -21,7 +21,8 @@ public class User
         string securityStamp,
         string fullName,
         UserRole role,
-        UserStatus status)
+        UserStatus status,
+        DateTime createdAt)
     {
         Username = username;
         PasswordHash = passwordHash;
@@ -29,7 +30,7 @@ public class User
         FullName = fullName;
         Role = role;
         Status = status;
-        CreatedAt = DateTime.UtcNow;
+        CreatedAt = createdAt;
     }
 
     public void UpdateFullName(string fullName)

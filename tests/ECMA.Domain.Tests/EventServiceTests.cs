@@ -17,7 +17,7 @@ public sealed class EventServiceTests
         var item = Event.Create(Guid.NewGuid(), EventType.Event, "Sự kiện mẫu", "Mô tả", "Hà Nội", now.AddHours(1), now.AddHours(2), 10, now).Value!;
         var unit = new Mock<IUnitOfWork>();
         var transaction = new Mock<IUnitOfWorkTransaction>();
-        var actor = new User("actor", "hash", "stamp", "Actor", UserRole.Organizer, UserStatus.Active);
+        var actor = new User("actor", "hash", "stamp", "Actor", UserRole.Organizer, UserStatus.Active, now);
         unit.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).ReturnsAsync(transaction.Object);
         unit.Setup(x => x.Users.FindByIdForUpdateAsync(actor.Id, It.IsAny<CancellationToken>())).ReturnsAsync(actor);
         unit.Setup(x => x.Events.FindAsync(item.Id, true, It.IsAny<CancellationToken>())).ReturnsAsync(item);
@@ -37,7 +37,7 @@ public sealed class EventServiceTests
     public async Task PublishedOtherOwnersEvent_UsesAuthoritativeRoleForManagementCapability()
     {
         var now = new DateTime(2026, 10, 19, 8, 0, 0, DateTimeKind.Utc);
-        var actor = new User("actor", "hash", "stamp", "Actor", UserRole.Organizer, UserStatus.Active);
+        var actor = new User("actor", "hash", "stamp", "Actor", UserRole.Organizer, UserStatus.Active, now);
         var item = Event.Create(Guid.NewGuid(), EventType.Event, "Sự kiện mẫu", "Mô tả", "Hà Nội", now.AddHours(1), now.AddHours(2), 10, now).Value!;
         Assert.True(item.Publish(now).IsSuccess);
         var unit = new Mock<IUnitOfWork>();
@@ -95,7 +95,7 @@ public sealed class EventServiceTests
     }
 
     private static User Actor(string name, UserRole role) =>
-        new(name, "hash", "stamp", name, role, UserStatus.Active);
+        new(name, "hash", "stamp", name, role, UserStatus.Active, Now);
 
     private static Event Published(Guid ownerId)
     {
@@ -211,7 +211,8 @@ public sealed class EventServiceTests
     public async Task ListAsync_KeywordOver100Scalars_IsRejectedBeforeQuery()
     {
         var result = await new EventService(new Mock<IUnitOfWork>().Object, new Mock<IClock>().Object).ListAsync(
-            new EventActor(Guid.NewGuid(), UserRole.Admin), new EventListRequest(Keyword: new string('a', 101)));
+            new EventActor(Guid.NewGuid(), UserRole.Admin), new EventListRequest(Keyword: new string('a', 101)),
+            TestContext.Current.CancellationToken);
 
         Assert.Equal("Bộ lọc không hợp lệ", result.Error!.Message);
     }
@@ -228,7 +229,7 @@ public sealed class EventServiceTests
             .ReturnsAsync([]);
 
         var result = await service.ListAsync(new EventActor(admin.Id, admin.Role),
-            new EventListRequest("  Hội nghị  ", "Conference", "Draft", 2));
+            new EventListRequest("  Hội nghị  ", "Conference", "Draft", 2), TestContext.Current.CancellationToken);
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(captured);

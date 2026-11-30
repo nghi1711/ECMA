@@ -20,7 +20,7 @@ public sealed class Tv5FeatureTests
     [Fact]
     public void Changing_Role_And_Status_Does_Not_Remove_User_Identity()
     {
-        var user = new User("tester", "hash", "stamp", "Tên kiểm thử", UserRole.Organizer, UserStatus.Active);
+        var user = new User("tester", "hash", "stamp", "Tên kiểm thử", UserRole.Organizer, UserStatus.Active, DateTime.UtcNow);
         var createdAt = user.CreatedAt;
         user.SetRole(UserRole.Attendee);
         user.SetStatus(UserStatus.Inactive);

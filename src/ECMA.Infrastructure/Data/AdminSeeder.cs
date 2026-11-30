@@ -11,7 +11,8 @@ namespace ECMA.Infrastructure.Data;
 public sealed class AdminSeeder(
     EcmaDbContext context,
     IPasswordService passwords,
-    ISecurityStampGenerator stamps)
+    ISecurityStampGenerator stamps,
+    IClock clock)
 {
     public async Task SeedAsync(string? configuredUsername, string? configuredFullName, string? password, CancellationToken cancellationToken = default)
     {
@@ -37,7 +38,8 @@ public sealed class AdminSeeder(
             stamps.GenerateStamp(),
             fullName,
             UserRole.Admin,
-            UserStatus.Active));
+            UserStatus.Active,
+            clock.UtcNow));
 
         try
         {

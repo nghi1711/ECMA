@@ -12,7 +12,8 @@ namespace EMCA.Application.Services;
 public sealed class AuthService(
     IUnitOfWork unitOfWork,
     IPasswordService passwords,
-    ISecurityStampGenerator stamps)
+    ISecurityStampGenerator stamps,
+    IClock clock)
 {
     private const string LoginFailure = "Không thể đăng nhập. Kiểm tra thông tin hoặc trạng thái tài khoản";
 
@@ -29,7 +30,7 @@ public sealed class AuthService(
         if (await unitOfWork.Users.UsernameExistsAsync(username, cancellationToken))
             return DuplicateUsername();
 
-        var user = new User(username, passwords.HashPassword(request.Password), stamps.GenerateStamp(), fullName, UserRole.Attendee, UserStatus.Active);
+        var user = new User(username, passwords.HashPassword(request.Password), stamps.GenerateStamp(), fullName, UserRole.Attendee, UserStatus.Active, clock.UtcNow);
         unitOfWork.Users.Add(user);
         try
         {
