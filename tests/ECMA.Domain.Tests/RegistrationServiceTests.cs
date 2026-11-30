@@ -27,6 +27,8 @@ public sealed class RegistrationServiceTests
         _unit.Setup(x => x.Events.FindAsync(_event.Id, It.IsAny<bool>(), It.IsAny<CancellationToken>())).ReturnsAsync(_event);
         _unit.Setup(x => x.Users.FindByIdAsync(_owner.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_owner);
         _unit.Setup(x => x.Users.FindByIdAsync(_attendee.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_attendee);
+        _unit.Setup(x => x.Users.FindByIdForUpdateAsync(_owner.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_owner);
+        _unit.Setup(x => x.Users.FindByIdForUpdateAsync(_attendee.Id, It.IsAny<CancellationToken>())).ReturnsAsync(_attendee);
     }
 
     private RegistrationService Service => new(_unit.Object, _clock.Object, _codes.Object);

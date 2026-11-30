@@ -52,3 +52,4 @@ tasks/
 .github/agents/
 
 .temp/
+.playwright-mcp/

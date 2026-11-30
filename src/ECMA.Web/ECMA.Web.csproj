@@ -18,4 +18,8 @@
       <ProjectReference Include="..\EMCA.Application\EMCA.Application.csproj" />
     </ItemGroup>
 
+    <Target Name="BuildTailwind" BeforeTargets="PrepareForPublish" Condition="'$(SkipCssBuild)' != 'true'">
+        <Exec Command="bun install --frozen-lockfile" WorkingDirectory="$(MSBuildProjectDirectory)" />
+        <Exec Command="bun run build:css" WorkingDirectory="$(MSBuildProjectDirectory)" />
+    </Target>
 </Project>

@@ -1,5 +1,7 @@
 # TV5 – Test Plan (Bùi Duy Mạnh)
 
+> Tài liệu TV5 này là snapshot lịch sử. Cách chạy và trạng thái hiện hành xem [báo cáo hoàn thiện 29/11/2026](COMPLETION_AUDIT.md) và README của repo.
+
 ## 1. Phạm vi
 Dựa trên TaskSheet Nhóm 9: (15) Participant Check-in, (16) User & Role Management, (17) Database & Architecture, (18) Integration & Security, (19) Testing & Fixes. Nguồn nghiệp vụ: `docs/product/SRS_ECMA.md` §§3.7, 3.8, 4.4, 7.
 

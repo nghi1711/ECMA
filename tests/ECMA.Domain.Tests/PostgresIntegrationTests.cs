@@ -16,7 +16,7 @@ namespace ECMA.Domain.Tests;
 // Runs against a real PostgreSQL server (NFR-04 races cannot be proven with mocks).
 // Set ECMA_TEST_CONNECTION_STRING to a server the tests may use; each test class run creates and drops
 // its own database whose name contains "test". Without the variable the tests are skipped.
-public sealed class PostgresIntegrationTests : IAsyncLifetime
+public sealed partial class PostgresIntegrationTests : IAsyncLifetime
 {
     private static readonly string? BaseConnection = Environment.GetEnvironmentVariable("ECMA_TEST_CONNECTION_STRING");
     private readonly string _database = "ecma_test_" + Guid.NewGuid().ToString("N")[..12];

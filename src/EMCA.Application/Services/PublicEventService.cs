@@ -26,8 +26,8 @@ public sealed class PublicEventService(IUnitOfWork unitOfWork, IClock clock)
         if (from > to) return BadRequest<PublicEventSearchDto>("Từ ngày phải nhỏ hơn hoặc bằng đến ngày");
 
         // BR-SRCH-02: start date in UTC+7, both ends inclusive.
-        var startFrom = from is null ? (DateTime?)null : DateTime.SpecifyKind(from.Value.ToDateTime(TimeOnly.MinValue) - VietnamOffset, DateTimeKind.Utc);
-        var startBefore = to is null ? (DateTime?)null : DateTime.SpecifyKind(to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue) - VietnamOffset, DateTimeKind.Utc);
+        var startFrom = from is null ? (DateTime?)null : DateTime.SpecifyKind(from == DateOnly.MinValue ? DateTime.MinValue : from.Value.ToDateTime(TimeOnly.MinValue) - VietnamOffset, DateTimeKind.Utc);
+        var startBefore = to is null ? (DateTime?)null : DateTime.SpecifyKind(to == DateOnly.MaxValue ? DateTime.MaxValue : to.Value.AddDays(1).ToDateTime(TimeOnly.MinValue) - VietnamOffset, DateTimeKind.Utc);
         var now = clock.UtcNow;
         var rows = await unitOfWork.Events.SearchPublicAsync(new(keyword, type, startFrom, startBefore, page), now, cancellationToken);
         var items = rows.Select(x => new PublicEventListItemDto(x.Event.Id, x.Event.Type, x.Event.Title, x.Event.Location, x.Event.StartAt, x.Event.EndAt,

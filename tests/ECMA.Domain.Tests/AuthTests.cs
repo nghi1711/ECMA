@@ -305,15 +305,15 @@ public class AuthValidatorTests
     [Fact]
     public void Password_UsesCodePointsAndAsciiCharacterClasses()
     {
-        Assert.True(PasswordValidator.IsValid("viet12345"));
-        Assert.True(PasswordValidator.IsValid("VIET12345"));
-        Assert.True(PasswordValidator.IsValid("A1🔒🔒🔒🔒🔒🔒"));
+        Assert.False(PasswordValidator.IsValid("viet12345"));
+        Assert.False(PasswordValidator.IsValid("VIET12345"));
+        Assert.True(PasswordValidator.IsValid("Aa1🔒🔒🔒🔒🔒"));
         Assert.False(PasswordValidator.IsValid("ÀÀ123456"));
         Assert.False(PasswordValidator.IsValid("a١bcdefgh"));
         Assert.False(PasswordValidator.IsValid("a1bc\tdef"));
         Assert.False(PasswordValidator.IsValid("a1bc\u00A0def"));
-        Assert.True(PasswordValidator.IsValid("a1bcdefg" + string.Concat(Enumerable.Repeat("🔒", 24))));
-        Assert.False(PasswordValidator.IsValid("a1bcdefg" + string.Concat(Enumerable.Repeat("🔒", 25))));
+        Assert.True(PasswordValidator.IsValid("A1bcdefg" + string.Concat(Enumerable.Repeat("🔒", 24))));
+        Assert.False(PasswordValidator.IsValid("A1bcdefg" + string.Concat(Enumerable.Repeat("🔒", 25))));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text;
 using ECMA.Domain.Enums;
 using ECMA.Domain.Interfaces;
 using ECMA.Domain.Results;
@@ -6,6 +7,7 @@ using ECMA.Web.Models;
 using ECMA.Web.Services;
 using EMCA.Application.DTOs;
 using EMCA.Application.Interfaces;
+using EMCA.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -32,10 +34,11 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
         await next();
     }
 
-    [HttpGet("")]
-    public async Task<IActionResult> Index(string? keyword = null, string? type = null, string? status = null, int page = 1)
+    [Authorize(Roles = "Organizer,Admin"), HttpGet("")]
+    public async Task<IActionResult> Index(string? keyword = null, string? type = null, string? status = null)
     {
-        if (HasRepeatedQueryValue("page")) return BadRequest("Tham số trang không hợp lệ");
+        keyword = this.RawQuery("keyword"); type = this.RawQuery("type"); status = this.RawQuery("status");
+        if (!QueryParameters.TryPage(this.RawQuery("page"), out var page)) return BadRequest("Tham số trang không hợp lệ");
         if (HasRepeatedQueryValue("type") || HasRepeatedQueryValue("status")) return BadRequest("Bộ lọc không hợp lệ");
         if (HasRepeatedQueryValue("keyword")) return BadRequest("Từ khóa không hợp lệ");
 
@@ -62,14 +65,14 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
         return result.IsSuccess ? View(ToDetails(result.Value!)) : ErrorResult(result.Error!);
     }
 
-    [HttpGet("create")]
+    [Authorize(Roles = "Organizer,Admin"), HttpGet("create")]
     public async Task<IActionResult> Create()
     {
         var result = await events.ListAsync(Actor(), new EventListRequest(), HttpContext.RequestAborted);
         return result.IsSuccess ? View(PopulateLocations(new EventFormViewModel())) : ErrorResult(result.Error!);
     }
 
-    [HttpPost("create"), ValidateAntiForgeryToken]
+    [Authorize(Roles = "Organizer,Admin"), HttpPost("create"), ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(EventFormViewModel model)
     {
         if (!TryEventData(model, out var data)) return BadRequestView(nameof(Create), model);
@@ -84,6 +87,7 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     {
         var result = await events.GetAsync(Actor(), id, HttpContext.RequestAborted);
         if (!result.IsSuccess) return ErrorResult(result.Error!);
+        if (!result.Value!.CanManage) return this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
         return result.Value!.Status == EffectiveEventStatus.Draft
             ? View(ToEventForm(result.Value))
             : Conflict("Sự kiện không ở trạng thái bản nháp");
@@ -93,6 +97,8 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     public async Task<IActionResult> EditDraft(Guid id, EventFormViewModel model)
     {
         model.Id = id;
+        var access = await RequireManagementAsync(id);
+        if (access is not null) return access;
         if (!TryEventData(model, out var data)) return BadRequestView(nameof(EditDraft), model);
         var result = await events.EditDraftAsync(Actor(), id, data!, HttpContext.RequestAborted);
         if (!result.IsSuccess) return FormError(nameof(EditDraft), model, result.Error!);
@@ -115,6 +121,8 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     public async Task<IActionResult> EditPublished(Guid id, PublishedEventFormViewModel model)
     {
         model.Id = id;
+        var access = await RequireManagementAsync(id);
+        if (access is not null) return access;
         if (!TryLocation(model.StreetAddress, model.ProvinceCode, model.WardCode, out var location))
             return BadRequestView(nameof(EditPublished), PopulateLocations(model));
         var result = await events.EditPublishedAsync(Actor(), id, new(model.Title, model.Description, location, model.Capacity), HttpContext.RequestAborted);
@@ -141,6 +149,8 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     public async Task<IActionResult> Cancel(Guid id, CancelEventViewModel model)
     {
         model.EventId = id;
+        var access = await RequireManagementAsync(id);
+        if (access is not null) return access;
         if (!ModelState.IsValid) return BadRequestView(nameof(Cancel), model);
         var result = await events.CancelAsync(Actor(), id, model.Reason, HttpContext.RequestAborted);
         if (!result.IsSuccess) return FormError(nameof(Cancel), model, result.Error!);
@@ -162,6 +172,7 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     {
         var result = await events.GetAsync(Actor(), eventId, HttpContext.RequestAborted);
         if (!result.IsSuccess) return ErrorResult(result.Error!);
+        if (!result.Value!.CanManage) return this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
         return result.Value!.Status == EffectiveEventStatus.Draft
             ? View(new AgendaFormViewModel { EventId = eventId })
             : Conflict("Chương trình đã bị khóa");
@@ -171,6 +182,8 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     public async Task<IActionResult> AddAgenda(Guid eventId, AgendaFormViewModel model)
     {
         model.EventId = eventId;
+        var access = await RequireManagementAsync(eventId);
+        if (access is not null) return access;
         if (!TryAgendaData(model, out var data)) return BadRequestView(nameof(AddAgenda), model);
         var result = await events.AddAgendaAsync(Actor(), eventId, data!, HttpContext.RequestAborted);
         if (!result.IsSuccess) return FormError(nameof(AddAgenda), model, result.Error!);
@@ -183,6 +196,7 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     {
         var result = await events.GetAsync(Actor(), eventId, HttpContext.RequestAborted);
         if (!result.IsSuccess) return ErrorResult(result.Error!);
+        if (!result.Value!.CanManage) return this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
         if (result.Value!.Status != EffectiveEventStatus.Draft) return Conflict("Chương trình đã bị khóa");
         var item = result.Value.Agenda.SingleOrDefault(x => x.Id == itemId);
         return item is null ? NotFound("Không tìm thấy dữ liệu") : View(new AgendaFormViewModel
@@ -197,6 +211,8 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
     {
         model.EventId = eventId;
         model.ItemId = itemId;
+        var access = await RequireManagementAsync(eventId);
+        if (access is not null) return access;
         if (!TryAgendaData(model, out var data)) return BadRequestView(nameof(EditAgenda), model);
         var result = await events.EditAgendaAsync(Actor(), eventId, itemId, data!, HttpContext.RequestAborted);
         if (!result.IsSuccess) return FormError(nameof(EditAgenda), model, result.Error!);
@@ -223,6 +239,13 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
 
     private bool HasRepeatedQueryValue(string key) => Request.Query.ContainsKey(key) && Request.Query[key].Count != 1;
 
+    private async Task<IActionResult?> RequireManagementAsync(Guid id)
+    {
+        var result = await events.GetAsync(Actor(), id, HttpContext.RequestAborted);
+        if (result.IsFailure) return ErrorResult(result.Error!);
+        return result.Value!.CanManage ? null : this.StatusView(403, "Bạn không có quyền thực hiện thao tác này");
+    }
+
     private EventActor Actor()
     {
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId);
@@ -239,8 +262,10 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
         return true;
     }
 
-    private bool TryLocation(string streetAddress, string provinceCode, string wardCode, out string location)
+    private bool TryLocation(string streetAddress, string? provinceCode, string? wardCode, out string location)
     {
+        location = (streetAddress ?? "").Normalize().Trim();
+        if (ModelState.IsValid && string.IsNullOrEmpty(provinceCode) && string.IsNullOrEmpty(wardCode) && location.EnumerateRunes().Count() is >= 1 and <= 200) return true;
         if (ModelState.IsValid && locations.TryCompose(streetAddress, provinceCode, wardCode, out location)) return true;
         location = "";
         ModelState.AddModelError(nameof(EventFormViewModel.ProvinceCode), "Địa điểm không hợp lệ hoặc vượt quá 200 ký tự");
@@ -274,23 +299,18 @@ public sealed class EventsController(IEventService events, IClock clock, Vietnam
 
     private IActionResult FormError(string view, object model, Error error)
     {
-        if (error.Code is "NotFound" or "Forbidden" or "Conflict") return ErrorResult(error);
+        if (error.Code is "NotFound" or "Forbidden" or "Unauthorized") return ErrorResult(error);
         // Domain codes such as "Time"/"Location"/"Agenda" have no matching field, so show them in the summary instead of silently dropping them.
         var key = error.Code != "BadRequest" && model.GetType().GetProperty(error.Code) is not null ? error.Code : string.Empty;
         ModelState.AddModelError(key, error.Message);
-        return BadRequestView(view, model);
+        var result = BadRequestView(view, model);
+        if (error.Code == "Conflict") Response.StatusCode = StatusCodes.Status409Conflict;
+        return result;
     }
 
     private IActionResult ErrorResult(Error error)
     {
-        TempData["ErrorMessage"] = error.Message;
-        return error.Code switch
-        {
-            "NotFound" => NotFound(error.Message),
-            "Forbidden" => StatusCode(StatusCodes.Status403Forbidden, error.Message),
-            "Conflict" => Conflict(error.Message),
-            _ => BadRequest(error.Message)
-        };
+        return this.StatusView(error, "/events/manage", "Quản lý sự kiện");
     }
 
     private ViewResult BadRequestView(string view, object model)

@@ -11,9 +11,9 @@
 <div class="field form-grid-full"><label asp-for="Description">Mô tả <span aria-hidden="true">*</span></label><textarea asp-for="Description" rows="8" maxlength="3000" required></textarea><span asp-validation-for="Description"></span></div>
 <div class="field form-grid-full" data-vietnam-location data-original-location="@Model.OriginalLocation">
 <label asp-for="StreetAddress">Số nhà, tòa nhà, tên đường <span aria-hidden="true">*</span></label><input asp-for="StreetAddress" maxlength="200" required data-street-address /><span asp-validation-for="StreetAddress"></span>
-<label asp-for="ProvinceCode">Tỉnh/thành <span aria-hidden="true">*</span></label><select asp-for="ProvinceCode" required data-province><option value="">Chọn tỉnh/thành</option>@foreach (var province in Model.Provinces) { <option value="@province.Code">@province.Name</option> }</select><span asp-validation-for="ProvinceCode"></span>
+<label asp-for="ProvinceCode">Tỉnh/thành <span aria-hidden="true">*</span></label><select asp-for="ProvinceCode" data-province><option value="">Chọn tỉnh/thành</option>@foreach (var province in Model.Provinces) { <option value="@province.Code">@province.Name</option> }</select><span asp-validation-for="ProvinceCode"></span>
 <label asp-for="WardCode">Xã/phường <span aria-hidden="true">*</span></label>
-<select asp-for="WardCode" required data-ward>
+<select asp-for="WardCode" data-ward>
     <option value="">Chọn xã/phường</option>
     @foreach (var province in Model.Provinces)
     {

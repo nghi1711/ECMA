@@ -22,7 +22,7 @@
             <div class="space-y-2">
                 <label asp-for="Password"></label>
                 <input asp-for="Password" autocomplete="new-password" placeholder="Nhập mật khẩu" required aria-describedby="password-help" />
-                <p id="password-help" class="text-sm text-slate-500">8–32 ký tự, gồm chữ và số; không có khoảng trắng.</p>
+                <p id="password-help" class="text-sm text-slate-500">8–32 ký tự, gồm chữ hoa ASCII, chữ thường ASCII và số; không có khoảng trắng.</p>
                 <span asp-validation-for="Password"></span>
             </div>
             <div class="space-y-2">

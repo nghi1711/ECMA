@@ -13,17 +13,19 @@ public static class PasswordValidator
             return false;
 
         int length = 0;
-        bool hasLetter = false;
+        bool hasUpper = false;
+        bool hasLower = false;
         bool hasDigit = false;
 
         foreach (Rune rune in password.EnumerateRunes())
         {
             length++;
             int value = rune.Value;
-            hasLetter |= value is >= 'A' and <= 'Z' or >= 'a' and <= 'z';
+            hasUpper |= value is >= 'A' and <= 'Z';
+            hasLower |= value is >= 'a' and <= 'z';
             hasDigit |= value is >= '0' and <= '9';
         }
 
-        return length is >= MinLength and <= MaxLength && hasLetter && hasDigit;
+        return length is >= MinLength and <= MaxLength && hasUpper && hasLower && hasDigit;
     }
 }

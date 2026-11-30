@@ -100,6 +100,7 @@ public sealed class Event
 
     public Result Publish(DateTime now)
     {
+        if (IsDeleted) return Result.Failure(Error.NotFound("Không tìm thấy dữ liệu"));
         if (Status != EventStatus.Draft) return Conflict("Sự kiện không ở trạng thái bản nháp");
         if (now >= StartAt) return Conflict("Thời gian bắt đầu phải ở tương lai. Cập nhật thời gian trước khi công bố");
         if (Type == EventType.Conference && _agendaItems.Count == 0)
@@ -157,7 +158,7 @@ public sealed class Event
             ? Conflict("Mục chương trình bị chồng lấn") : Result.Success();
     }
 
-    private bool IsAllDataValid() => ValidateText(Title, Description, Location, Capacity).IsSuccess &&
+    private bool IsAllDataValid() => Enum.IsDefined(Type) && ValidateText(Title, Description, Location, Capacity).IsSuccess &&
         AgendaItem.IsUtcMinute(StartAt) && AgendaItem.IsUtcMinute(EndAt) && EndAt > StartAt && EndAt - StartAt >= TimeSpan.FromMinutes(5) && EndAt - StartAt <= TimeSpan.FromDays(30) &&
         _agendaItems.Count <= 50 && _agendaItems.All(x => ValidateAgenda(x, x.Id).IsSuccess);
 

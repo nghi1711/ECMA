@@ -43,32 +43,33 @@ public sealed class AuthService(
         return Result<UserProfile>.Success(ToProfile(user));
     }
 
-    public async Task<Result<UserProfile>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
+    public async Task<Result<LoginIdentity>> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
         var username = request.Username.Normalize(NormalizationForm.FormC).Trim();
         if (!UsernameValidator.IsValid(username) || string.IsNullOrEmpty(request.Password))
-            return Result<UserProfile>.Failure(Error.Validation("Login", LoginFailure));
+            return Result<LoginIdentity>.Failure(Error.Validation("Login", LoginFailure));
 
         var user = await unitOfWork.Users.FindByUsernameAsync(UsernameValidator.Normalize(username), cancellationToken);
         if (user is null || user.Status != UserStatus.Active)
-            return Result<UserProfile>.Failure(Error.Unauthorized(LoginFailure));
+            return Result<LoginIdentity>.Failure(Error.Unauthorized(LoginFailure));
 
         var verification = passwords.VerifyPassword(request.Password, user.PasswordHash);
         if (verification == PasswordVerificationResult.Failed)
-            return Result<UserProfile>.Failure(Error.Unauthorized(LoginFailure));
+            return Result<LoginIdentity>.Failure(Error.Unauthorized(LoginFailure));
 
         if (verification == PasswordVerificationResult.VerifiedNeedsRehash)
         {
-            await unitOfWork.Users.TryUpdatePasswordAsync(
+            var updated = await unitOfWork.Users.TryUpdatePasswordAsync(
                 user.Id,
                 user.PasswordHash,
                 user.SecurityStamp,
                 passwords.HashPassword(request.Password),
                 user.SecurityStamp,
                 cancellationToken);
+            if (!updated) return Result<LoginIdentity>.Failure(Error.Unauthorized(LoginFailure));
         }
 
-        return Result<UserProfile>.Success(ToProfile(user));
+        return Result<LoginIdentity>.Success(new(user.Id, user.Username, user.FullName, user.Role.ToString(), user.SecurityStamp));
     }
 
     public async Task<Result<UserProfile>> GetProfileAsync(Guid userId, CancellationToken cancellationToken = default)

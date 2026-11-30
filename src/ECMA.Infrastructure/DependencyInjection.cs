@@ -23,7 +23,10 @@ public static class DependencyInjection
         services.AddScoped<ISecurityStampGenerator, SecurityStampGenerator>();
         services.AddScoped<IRegistrationRepository, RegistrationRepository>();
         services.AddScoped<IRegistrationCodeGenerator, RegistrationCodeGenerator>();
-        services.AddScoped<IClock, Clock>();
+        services.AddSingleton<Clock>();
+        services.AddSingleton<IClock>(sp => sp.GetRequiredService<Clock>());
+        services.AddSingleton<TimeProvider>(sp => sp.GetRequiredService<Clock>());
+        services.AddScoped<TestDataSeeder>();
         services.AddScoped<AdminSeeder>();
 
         return services;

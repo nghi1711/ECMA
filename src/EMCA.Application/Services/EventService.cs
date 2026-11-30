@@ -34,6 +34,7 @@ public sealed class EventService(IUnitOfWork unitOfWork, IClock clock) : IEventS
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var user = await unitOfWork.Users.FindByIdForUpdateAsync(actor.UserId, cancellationToken);
+        if (user is not { Status: UserStatus.Active }) return Result<EventDto>.Failure(Error.Unauthorized("Vui lòng đăng nhập bằng tài khoản đang hoạt động"));
         if (!CanCreate(user)) return Forbidden<EventDto>();
         var created = Event.Create(actor.UserId, data.Type, data.Title, data.Description, data.Location, data.StartAt, data.EndAt, data.Capacity, clock.UtcNow);
         if (created.IsFailure) return Result<EventDto>.Failure(created.Error!);
@@ -44,55 +45,57 @@ public sealed class EventService(IUnitOfWork unitOfWork, IClock clock) : IEventS
     }
 
     public Task<Result<EventDto>> EditDraftAsync(EventActor actor, Guid id, EventData data, CancellationToken cancellationToken = default) =>
-        WriteAsync(actor, id, e => e.UpdateDraft(data.Type, data.Title, data.Description, data.Location, data.StartAt, data.EndAt, data.Capacity, clock.UtcNow), e => ToDto(e), cancellationToken);
+        WriteAsync(actor, id, (e, now) => e.UpdateDraft(data.Type, data.Title, data.Description, data.Location, data.StartAt, data.EndAt, data.Capacity, now), e => ToDto(e), cancellationToken);
 
     public Task<Result<EventDto>> EditPublishedAsync(EventActor actor, Guid id, PublishedEventData data, CancellationToken cancellationToken = default) =>
-        WriteAsync(actor, id, e => e.UpdatePublished(data.Title, data.Description, data.Location, data.Capacity, clock.UtcNow), e => ToDto(e), cancellationToken);
+        WriteAsync(actor, id, (e, now) => e.UpdatePublished(data.Title, data.Description, data.Location, data.Capacity, now), e => ToDto(e), cancellationToken);
 
     public Task<Result> PublishAsync(EventActor actor, Guid id, CancellationToken cancellationToken = default) =>
-        WriteResultAsync(actor, id, e => e.Publish(clock.UtcNow), cancellationToken);
+        WriteResultAsync(actor, id, (e, now) => e.Publish(now), cancellationToken);
 
     // BR-EVT-04: confirmed registrations are cancelled with source EVENT in the same transaction as the event.
     public async Task<Result> CancelAsync(EventActor actor, Guid id, string reason, CancellationToken cancellationToken = default)
     {
-        var result = await WriteAsync(actor, id, e => e.Cancel(reason, actor.UserId, clock.UtcNow), _ => true, cancellationToken,
+        var result = await WriteAsync(actor, id, (e, now) => e.Cancel(reason, actor.UserId, now), _ => true, cancellationToken,
             e => unitOfWork.Registrations.CancelConfirmedForEventAsync(e.Id, e.CancelledBy!.Value, e.CancelledAt!.Value, e.CancelReason!, cancellationToken));
         return result.IsFailure ? Result.Failure(result.Error!) : Result.Success();
     }
 
     public Task<Result> DeleteAsync(EventActor actor, Guid id, CancellationToken cancellationToken = default) =>
-        WriteResultAsync(actor, id, e => e.Delete(), cancellationToken);
+        WriteResultAsync(actor, id, (e, _) => e.Delete(), cancellationToken);
 
     public Task<Result<AgendaDto>> AddAgendaAsync(EventActor actor, Guid eventId, AgendaData data, CancellationToken cancellationToken = default) =>
-        WriteValueAsync(actor, eventId, e => e.AddAgenda(data.Title, data.Content, data.StartAt, data.EndAt), x => ToDto(x), cancellationToken);
+        WriteValueAsync(actor, eventId, (e, _) => e.AddAgenda(data.Title, data.Content, data.StartAt, data.EndAt), x => ToDto(x), cancellationToken);
 
     public async Task<Result> EditAgendaAsync(EventActor actor, Guid eventId, Guid itemId, AgendaData data, CancellationToken cancellationToken = default)
     {
-        var result = await WriteAsync(actor, eventId, e => e.UpdateAgenda(itemId, data.Title, data.Content, data.StartAt, data.EndAt), _ => true, cancellationToken);
+        var result = await WriteAsync(actor, eventId, (e, _) => e.UpdateAgenda(itemId, data.Title, data.Content, data.StartAt, data.EndAt), _ => true, cancellationToken);
         return result.IsFailure ? Result.Failure(result.Error!) : Result.Success();
     }
 
     public async Task<Result> DeleteAgendaAsync(EventActor actor, Guid eventId, Guid itemId, CancellationToken cancellationToken = default)
     {
-        var result = await WriteAsync(actor, eventId, e => e.DeleteAgenda(itemId), _ => true, cancellationToken);
+        var result = await WriteAsync(actor, eventId, (e, _) => e.DeleteAgenda(itemId), _ => true, cancellationToken);
         return result.IsFailure ? Result.Failure(result.Error!) : Result.Success();
     }
 
-    private async Task<Result> WriteResultAsync(EventActor actor, Guid id, Func<Event, Result> change, CancellationToken cancellationToken)
+    private async Task<Result> WriteResultAsync(EventActor actor, Guid id, Func<Event, DateTime, Result> change, CancellationToken cancellationToken)
     {
         var result = await WriteAsync(actor, id, change, _ => true, cancellationToken);
         return result.IsFailure ? Result.Failure(result.Error!) : Result.Success();
     }
 
-    private async Task<Result<T>> WriteAsync<T>(EventActor actor, Guid id, Func<Event, Result> change, Func<Event, T> value, CancellationToken cancellationToken,
+    private async Task<Result<T>> WriteAsync<T>(EventActor actor, Guid id, Func<Event, DateTime, Result> change, Func<Event, T> value, CancellationToken cancellationToken,
         Func<Event, Task>? afterChange = null)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var user = await unitOfWork.Users.FindByIdForUpdateAsync(actor.UserId, cancellationToken);
         var item = await unitOfWork.Events.FindAsync(id, true, cancellationToken);
-        if (item is null || !await EventAccessPolicy.CanViewAsync(unitOfWork, user, item, clock.UtcNow, cancellationToken)) return Result<T>.Failure(Error.NotFound("Không tìm thấy dữ liệu"));
+        var now = clock.UtcNow;
+        if (user is not { Status: UserStatus.Active }) return Result<T>.Failure(Error.Unauthorized("Vui lòng đăng nhập bằng tài khoản đang hoạt động"));
+        if (item is null || !await EventAccessPolicy.CanViewAsync(unitOfWork, user, item, now, cancellationToken)) return Result<T>.Failure(Error.NotFound("Không tìm thấy dữ liệu"));
         if (!CanManage(user!, item)) return Forbidden<T>();
-        var result = change(item);
+        var result = change(item, now);
         if (result.IsFailure) return Result<T>.Failure(result.Error!);
         if (afterChange is not null) await afterChange(item);
         await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -100,14 +103,16 @@ public sealed class EventService(IUnitOfWork unitOfWork, IClock clock) : IEventS
         return Result<T>.Success(value(item));
     }
 
-    private async Task<Result<TOutput>> WriteValueAsync<TValue, TOutput>(EventActor actor, Guid id, Func<Event, Result<TValue>> change, Func<TValue, TOutput> value, CancellationToken cancellationToken)
+    private async Task<Result<TOutput>> WriteValueAsync<TValue, TOutput>(EventActor actor, Guid id, Func<Event, DateTime, Result<TValue>> change, Func<TValue, TOutput> value, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var user = await unitOfWork.Users.FindByIdForUpdateAsync(actor.UserId, cancellationToken);
         var item = await unitOfWork.Events.FindAsync(id, true, cancellationToken);
-        if (item is null || !await EventAccessPolicy.CanViewAsync(unitOfWork, user, item, clock.UtcNow, cancellationToken)) return Result<TOutput>.Failure(Error.NotFound("Không tìm thấy dữ liệu"));
+        var now = clock.UtcNow;
+        if (user is not { Status: UserStatus.Active }) return Result<TOutput>.Failure(Error.Unauthorized("Vui lòng đăng nhập bằng tài khoản đang hoạt động"));
+        if (item is null || !await EventAccessPolicy.CanViewAsync(unitOfWork, user, item, now, cancellationToken)) return Result<TOutput>.Failure(Error.NotFound("Không tìm thấy dữ liệu"));
         if (!CanManage(user!, item)) return Forbidden<TOutput>();
-        var result = change(item);
+        var result = change(item, now);
         if (result.IsFailure) return Result<TOutput>.Failure(result.Error!);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

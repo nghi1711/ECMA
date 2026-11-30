@@ -14,9 +14,11 @@ public sealed record RegistrationCounts(int Confirmed, int Cancelled, int Checke
 public interface IRegistrationRepository
 {
     Task<Registration?> FindAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<Registration?> FindByCodeAsync(string code, CancellationToken cancellationToken = default);
     Task<Registration?> FindByEventAndUserAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default);
     Task<bool> ExistsForEventAndUserAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default);
     Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken = default);
+    Task LockCodeAllocationAsync(CancellationToken cancellationToken = default);
     Task<int> CountConfirmedAsync(Guid eventId, CancellationToken cancellationToken = default);
     Task<RegistrationCounts> CountAsync(Guid eventId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<MyRegistrationRow>> ListForUserAsync(Guid userId, int page, CancellationToken cancellationToken = default);

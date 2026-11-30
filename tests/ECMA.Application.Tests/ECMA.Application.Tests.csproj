@@ -6,7 +6,11 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.0"/>
         <PackageReference Include="xunit.v3" Version="3.2.1"/>
-        <ProjectReference Include="..\..\src\ECMA.Application\ECMA.Application.csproj"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5">
+          <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+          <PrivateAssets>all</PrivateAssets>
+        </PackageReference>
+        <ProjectReference Include="..\..\src\EMCA.Application\EMCA.Application.csproj"/>
         <ProjectReference Include="..\..\src\ECMA.Domain\ECMA.Domain.csproj"/>
     </ItemGroup>
 </Project>

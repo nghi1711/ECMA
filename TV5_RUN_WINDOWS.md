@@ -1,5 +1,7 @@
 # HƯỚNG DẪN CHẠY ECMA – TV5 / Windows 11
 
+> Tài liệu TV5 này là snapshot lịch sử. Cách chạy và trạng thái hiện hành xem [báo cáo hoàn thiện 29/11/2026](docs/testing/COMPLETION_AUDIT.md) và README của repo.
+
 ## Chuẩn bị
 .NET SDK 10, PostgreSQL đang chạy, PowerShell/VS Code; kiểm tra `dotnet --version`, `psql --version`. Dự án là ASP.NET Core MVC/Razor, **không phải React**.
 

@@ -1,5 +1,7 @@
 # Báo cáo hiện trạng TV5
 
+> Tài liệu TV5 này là snapshot lịch sử. Cách chạy và trạng thái hiện hành xem [báo cáo hoàn thiện 29/11/2026](COMPLETION_AUDIT.md) và README của repo.
+
 ## Source baseline
 `ECMA-main.zip` là một snapshot GitHub ngày 25/10/2026 theo metadata archive; nguồn so sánh TaskSheet Nhóm 9 gồm nhiệm vụ 15–19 của Bùi Duy Mạnh. Không có thư mục `.git` trong ZIP.
 

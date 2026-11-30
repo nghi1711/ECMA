@@ -6,7 +6,7 @@
 
 - Nguồn nghiệp vụ và nghiệm thu: [SRS_ECMA.md](SRS_ECMA.md), mục 1–9.
 - Nguồn kiến trúc: SRS mục 10, đã tích hợp ADR 0001–0004.
-- Luồng thao tác chi tiết: [ECMA_Use_Case.md](ECMA_Use_Case.md), 24 use case.
+- Luồng thao tác chi tiết: [ECMA_Use_Case.md](ECMA_Use_Case.md), 29 use case.
 - Trước khi triển khai một chức năng, đọc đầy đủ FR/BR liên quan, ma trận quyền ở SRS mục 3.9 và bảng xử lý lỗi tương ứng ở mục 4. Không triển khai chỉ từ bản tóm tắt này.
 - Tất cả FR trong SRS hiện tại đều bắt buộc; không còn phân loại Mandatory/Should của scope cũ.
 - Khi tài liệu mâu thuẫn và chưa có quyết định rõ, chỉ hỏi vấn đề đang chặn công việc; không tự thêm quy tắc nghiệp vụ. Quyết định mới cần được ghi lại và đối chiếu với SRS.

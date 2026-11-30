@@ -52,8 +52,8 @@ public static class ControllerExtensions
     public static string? RawQuery(this Controller controller, string key) =>
         !controller.Request.Query.TryGetValue(key, out var values) ? null : values.Count == 1 ? values[0] : QueryParameters.MultipleValues;
 
-    public static ViewResult StatusView(this Controller controller, Error error, string? backUrl = null, string? backLabel = null) =>
-        controller.StatusView(error.Code switch
+    public static IActionResult StatusView(this Controller controller, Error error, string? backUrl = null, string? backLabel = null) =>
+        error.Code == "Unauthorized" ? controller.Challenge() : controller.StatusView(error.Code switch
         {
             "NotFound" => StatusCodes.Status404NotFound,
             "Forbidden" => StatusCodes.Status403Forbidden,

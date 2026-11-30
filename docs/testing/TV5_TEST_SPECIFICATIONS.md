@@ -1,5 +1,7 @@
 # TV5 – Test Specifications & Test Cases
 
+> Tài liệu TV5 này là snapshot lịch sử. Cách chạy và trạng thái hiện hành xem [báo cáo hoàn thiện 29/11/2026](COMPLETION_AUDIT.md) và README của repo.
+
 Các bước mặc định: chạy `dotnet ef database update` trên DB **test**, seed hai Admin Active, Organizer O1, Attendee A1, tạo Event có khung giờ phù hợp; đăng nhập trên trình duyệt HTTPS với cookie hợp lệ. Mọi POST kiểm tra CSRF. Mã kiểm thử dạng `REG-` + 12 ký tự ASCII in hoa/số. Kết quả/actual: điền khi chạy.
 
 | ID | Ưu tiên | Test case, input/precondition | Expected result | Actual | Status |

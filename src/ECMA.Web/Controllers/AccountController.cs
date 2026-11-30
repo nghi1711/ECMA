@@ -12,7 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace ECMA.Web.Controllers;
 
 [Route("account")]
-public sealed class AccountController(AuthService auth, IUnitOfWork unitOfWork, AuthSessionStore sessions) : Controller
+public sealed class AccountController(AuthService auth, AuthSessionStore sessions, ReturnUrlAuthorizer returnUrls) : Controller
 {
     [AllowAnonymous, HttpGet("register")]
     public IActionResult Register(string? returnUrl = null) =>
@@ -59,11 +59,10 @@ public sealed class AccountController(AuthService auth, IUnitOfWork unitOfWork, 
             return View(model);
         }
 
-        var user = await unitOfWork.Users.FindByIdAsync(result.Value!.Id, HttpContext.RequestAborted);
-        if (user is null || user.Status != ECMA.Domain.Enums.UserStatus.Active) return View(model);
-        var principal = AuthCookieService.CreatePrincipal(user.Id, user.Username, user.FullName, user.Role.ToString(), user.SecurityStamp, sessions.Start());
+        var user = result.Value!;
+        var principal = AuthCookieService.CreatePrincipal(user.Id, user.Username, user.FullName, user.Role, user.SecurityStamp, sessions.Start());
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal);
-        return LocalRedirect(AuthorizedReturnUrl(model.ReturnUrl, user.Role.ToString()) ?? DefaultDestination(user.Role.ToString()));
+        return LocalRedirect(await returnUrls.AuthorizeAsync(model.ReturnUrl, user.Id, user.Role, HttpContext.RequestAborted) ?? DefaultDestination(user.Role));
     }
 
     [Authorize, HttpPost("logout"), ValidateAntiForgeryToken]
@@ -132,11 +131,6 @@ public sealed class AccountController(AuthService auth, IUnitOfWork unitOfWork, 
     private Guid CurrentUserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     private string DefaultDestination() => DefaultDestination(User.FindFirstValue(ClaimTypes.Role));
     private static string DefaultDestination(string? role) => role is "Admin" or "Organizer" ? "/events/manage" : "/";
-    private static string? AuthorizedReturnUrl(string? returnUrl, string role) =>
-        returnUrl is "/account/profile" or "/account/change-password" || returnUrl?.StartsWith("/account/profile?", StringComparison.Ordinal) == true ||
-        returnUrl?.StartsWith("/account/change-password?", StringComparison.Ordinal) == true || role is "Attendee" or "Organizer" or "Admin"
-            ? returnUrl
-            : null;
     private ViewResult BadRequestView(string view, object model)
     {
         Response.StatusCode = StatusCodes.Status400BadRequest;

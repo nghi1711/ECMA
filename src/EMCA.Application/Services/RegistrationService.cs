@@ -25,9 +25,10 @@ public sealed class RegistrationService(IUnitOfWork unitOfWork, IClock clock, IR
     public async Task<Result<RegisterOutcome>> RegisterAsync(Guid userId, Guid eventId, CancellationToken cancellationToken = default)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var user = await unitOfWork.Users.FindByIdForUpdateAsync(userId, cancellationToken);
         var item = await unitOfWork.Events.FindAsync(eventId, true, cancellationToken);
-        var user = await unitOfWork.Users.FindByIdAsync(userId, cancellationToken);
         var now = clock.UtcNow;
+        if (user is not { Status: UserStatus.Active }) return Result<RegisterOutcome>.Failure(Error.Unauthorized("Vui lòng đăng nhập bằng tài khoản đang hoạt động"));
         if (item is null || user is null || !await EventAccessPolicy.CanViewAsync(unitOfWork, user, item, now, cancellationToken))
             return NotFound<RegisterOutcome>();
         if (item.OwnerId == user.Id) return Forbidden<RegisterOutcome>("Bạn không thể đăng ký sự kiện do mình tổ chức");
@@ -128,9 +129,10 @@ public sealed class RegistrationService(IUnitOfWork unitOfWork, IClock clock, IR
     private async Task<Result<bool>> CancelAsync(Guid userId, Guid eventId, Guid registrationId, CancelSource source, string? reason, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var user = await unitOfWork.Users.FindByIdForUpdateAsync(userId, cancellationToken);
         var item = await unitOfWork.Events.FindAsync(eventId, true, cancellationToken);
-        var user = await unitOfWork.Users.FindByIdAsync(userId, cancellationToken);
         var now = clock.UtcNow;
+        if (user is not { Status: UserStatus.Active }) return Result<bool>.Failure(Error.Unauthorized("Vui lòng đăng nhập bằng tài khoản đang hoạt động"));
         if (item is null || user is null || !await EventAccessPolicy.CanViewAsync(unitOfWork, user, item, now, cancellationToken)) return NotFound<bool>();
         var registration = await unitOfWork.Registrations.FindAsync(registrationId, cancellationToken);
         if (registration is null || registration.EventId != eventId) return NotFound<bool>();
@@ -147,6 +149,8 @@ public sealed class RegistrationService(IUnitOfWork unitOfWork, IClock clock, IR
 
     private async Task<string> NewCodeAsync(CancellationToken cancellationToken)
     {
+        // One allocation lock also avoids deadlocks when a generator retries several occupied codes.
+        await unitOfWork.Registrations.LockCodeAllocationAsync(cancellationToken);
         for (var attempt = 0; attempt < MaxCodeAttempts; attempt++)
         {
             var code = codes.Generate();

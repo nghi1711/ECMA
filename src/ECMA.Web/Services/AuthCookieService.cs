@@ -13,7 +13,7 @@ public sealed class AuthCookieService(IUnitOfWork unitOfWork, AuthSessionStore s
         var idValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
         var stamp = context.Principal?.FindFirstValue("security_stamp");
         var sessionId = context.Principal?.FindFirstValue("session_id");
-        if (!Guid.TryParse(idValue, out var id) || !sessions.TryTouch(sessionId))
+        if (!Guid.TryParse(idValue, out var id))
         {
             await RejectAsync(context, sessionId);
             return;
@@ -27,6 +27,8 @@ public sealed class AuthCookieService(IUnitOfWork unitOfWork, AuthSessionStore s
             return;
         }
 
+        if (!sessions.TryTouch(sessionId)) { await RejectAsync(context, sessionId); return; }
+
         var principal = context.Principal!;
         var currentRole = principal.FindFirstValue(ClaimTypes.Role);
         if (!string.Equals(currentRole, user.Role.ToString(), StringComparison.Ordinal))
@@ -36,6 +38,10 @@ public sealed class AuthCookieService(IUnitOfWork unitOfWork, AuthSessionStore s
             identity.AddClaim(new Claim(ClaimTypes.Role, user.Role.ToString()));
             context.ReplacePrincipal(principal);
         }
+
+        var currentIdentity = (ClaimsIdentity)principal.Identity!;
+        foreach (var claim in currentIdentity.FindAll(ClaimTypes.GivenName).ToArray()) currentIdentity.RemoveClaim(claim);
+        currentIdentity.AddClaim(new Claim(ClaimTypes.GivenName, user.FullName));
 
         context.ShouldRenew = true;
     }

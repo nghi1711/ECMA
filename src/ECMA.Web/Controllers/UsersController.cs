@@ -1,5 +1,7 @@
 using ECMA.Domain.Enums;
 using ECMA.Web.Services;
+using ECMA.Domain.Interfaces;
+using EMCA.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,9 +12,11 @@ namespace ECMA.Web.Controllers;
 public sealed class UsersController(UserManagementService service) : Controller
 {
     [HttpGet("")]
-    public async Task<IActionResult> Index(string? keyword, string? role, string? status, int page = 1)
+    public async Task<IActionResult> Index(string? keyword, string? role, string? status)
     {
-        if (new[] { "keyword", "role", "status", "page" }.Any(k => Request.Query.TryGetValue(k, out var values) && values.Count > 1))
+        keyword = this.RawQuery("keyword"); role = this.RawQuery("role"); status = this.RawQuery("status");
+        if (!QueryParameters.TryPage(this.RawQuery("page"), out var page)) return BadRequest("Tham số trang không hợp lệ");
+        if (new[] { "keyword", "role", "status" }.Any(k => Request.Query.TryGetValue(k, out var values) && values.Count > 1))
             return BadRequest("Bộ lọc không hợp lệ");
         var result = await service.ListAsync(this.CurrentUserId() ?? Guid.Empty, keyword, role, status, page, HttpContext.RequestAborted);
         if (!result.IsSuccess) return this.StatusView(result.Error!);

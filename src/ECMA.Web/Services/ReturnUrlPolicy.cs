@@ -4,7 +4,7 @@ public static class ReturnUrlPolicy
 {
     private static readonly HashSet<string> AllowedGetPaths = new(StringComparer.Ordinal)
     {
-        "/", "/privacy", "/account/profile", "/account/change-password", "/my-registrations"
+        "/", "/account/profile", "/account/change-password", "/my-registrations", "/events/manage", "/events/manage/create", "/admin/users"
     };
 
     public static string? Canonicalize(string? value)
@@ -23,7 +23,7 @@ public static class ReturnUrlPolicy
 
         if (!decoded.StartsWith('/') || decoded.StartsWith("//") || decoded.Contains('\\') || decoded.Any(char.IsControl) ||
             !Uri.TryCreate("https://local" + decoded, UriKind.Absolute, out var uri) || uri.Host != "local" ||
-            !AllowedGetPaths.Contains(uri.AbsolutePath) && !IsPublicEventDetails(uri.AbsolutePath)) return null;
+            !AllowedGetPaths.Contains(uri.AbsolutePath) && !IsPublicEventDetails(uri.AbsolutePath) && !IsManagementPath(uri.AbsolutePath)) return null;
 
         return uri.PathAndQuery + uri.Fragment;
     }
@@ -32,4 +32,11 @@ public static class ReturnUrlPolicy
     private static bool IsPublicEventDetails(string path) =>
         path.StartsWith("/events/", StringComparison.Ordinal) && Guid.TryParseExact(path["/events/".Length..], "D", out var id) &&
         path == "/events/" + id.ToString("D");
+
+    private static bool IsManagementPath(string path)
+    {
+        var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 3 || parts[0] != "events" || parts[1] != "manage" || !Guid.TryParseExact(parts[2], "D", out var id) || parts[2] != id.ToString("D")) return false;
+        return string.Join('/', parts.Skip(3)) is "" or "participants" or "check-in" or "edit-draft" or "edit-published" or "cancel" or "agenda/add";
+    }
 }

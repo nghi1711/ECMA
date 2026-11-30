@@ -22,17 +22,18 @@
         <span asp-validation-for="Description"></span>
     </div>
     <div class="field form-grid-full" data-vietnam-location>
-        <label asp-for="StreetAddress">Số nhà, tòa nhà, tên đường <span aria-hidden="true">*</span></label>
+        <label asp-for="StreetAddress">Địa điểm hoặc địa chỉ <span aria-hidden="true">*</span></label>
         <input asp-for="StreetAddress" maxlength="200" autocomplete="street-address" required data-street-address />
         <span asp-validation-for="StreetAddress"></span>
-        <label asp-for="ProvinceCode">Tỉnh/thành <span aria-hidden="true">*</span></label>
-        <select asp-for="ProvinceCode" required data-province>
+        <p class="field-hint">Nhập tên/địa chỉ nơi tổ chức. Có thể bổ sung tỉnh/thành và xã/phường bên dưới.</p>
+        <label asp-for="ProvinceCode">Tỉnh/thành (tùy chọn)</label>
+        <select asp-for="ProvinceCode" data-province>
             <option value="">Chọn tỉnh/thành</option>
             @foreach (var province in Model.Provinces) { <option value="@province.Code">@province.Name</option> }
         </select>
         <span asp-validation-for="ProvinceCode"></span>
-        <label asp-for="WardCode">Xã/phường <span aria-hidden="true">*</span></label>
-        <select asp-for="WardCode" required data-ward>
+        <label asp-for="WardCode">Xã/phường (tùy chọn)</label>
+        <select asp-for="WardCode" data-ward>
             <option value="">Chọn xã/phường</option>
             @foreach (var province in Model.Provinces)
             {

@@ -71,11 +71,9 @@ public sealed class EventFormViewModel
     [Required(ErrorMessage = "Số nhà, tòa nhà hoặc tên đường là bắt buộc")]
     public string StreetAddress { get; set; } = "";
 
-    [Required(ErrorMessage = "Tỉnh/thành là bắt buộc")]
-    public string ProvinceCode { get; set; } = "";
+    public string? ProvinceCode { get; set; }
 
-    [Required(ErrorMessage = "Xã/phường là bắt buộc")]
-    public string WardCode { get; set; } = "";
+    public string? WardCode { get; set; }
 
     public IReadOnlyList<VietnamLocationCatalog.Province> Provinces { get; set; } = [];
 
@@ -102,17 +100,16 @@ public sealed class PublishedEventFormViewModel
     [Required(ErrorMessage = "Số nhà, tòa nhà hoặc tên đường là bắt buộc")]
     public string StreetAddress { get; set; } = "";
 
-    [Required(ErrorMessage = "Tỉnh/thành là bắt buộc")]
-    public string ProvinceCode { get; set; } = "";
+    public string? ProvinceCode { get; set; }
 
-    [Required(ErrorMessage = "Xã/phường là bắt buộc")]
-    public string WardCode { get; set; } = "";
+    public string? WardCode { get; set; }
 
     public IReadOnlyList<VietnamLocationCatalog.Province> Provinces { get; set; } = [];
 
     [Range(1, 10000, ErrorMessage = "Sức chứa phải từ 1 đến 10000")]
     public int Capacity { get; set; }
 
+    [Microsoft.AspNetCore.Mvc.ModelBinding.Validation.ValidateNever]
     public string OriginalLocation { get; set; } = "";
 }
 

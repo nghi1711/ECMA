@@ -5,8 +5,10 @@ using ECMA.Infrastructure.Data;
 using ECMA.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsEnvironment("Testing")) builder.WebHost.UseStaticWebAssets();
 
 if (Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") != "true")
 {
@@ -35,17 +37,19 @@ builder.Services.AddScoped<PublicEventService>();
 builder.Services.AddScoped<RegistrationService>();
 builder.Services.AddScoped<CheckInService>();
 builder.Services.AddScoped<UserManagementService>();
+builder.Services.AddScoped<EventService>();
+builder.Services.AddScoped<ReturnUrlAuthorizer>();
 builder.Services.AddScoped<AuthCookieService>();
-builder.Services.AddScoped<AuthSessionStore>();
+builder.Services.AddSingleton<AuthSessionStore>();
 builder.Services.AddSingleton(new VietnamLocationCatalog(builder.Environment.ContentRootPath));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.Cookie.HttpOnly = true;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing") ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.ExpireTimeSpan = TimeSpan.FromDays(1);
+        options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
         options.SlidingExpiration = false;
         options.LoginPath = "/account/login";
         options.LogoutPath = "/account/logout";
@@ -64,13 +68,36 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
                 tempData.Save();
                 context.Response.Redirect(context.Options.LoginPath + (returnUrl is null ? "" : "?returnUrl=" + Uri.EscapeDataString(returnUrl)));
                 return Task.CompletedTask;
+            },
+            OnRedirectToAccessDenied = context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return context.Response.WriteAsync("Bạn không có quyền thực hiện thao tác này");
             }
         };
     });
+builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
+    .Configure<AuthSessionStore, TimeProvider>((options, sessions, timeProvider) => { options.SessionStore = sessions; options.TimeProvider = timeProvider; });
 
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+if (app.Configuration.GetValue<bool>("TestHooks:Enabled") &&
+    (!(app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing")) || string.IsNullOrWhiteSpace(app.Configuration["TestHooks:Token"])))
+    throw new InvalidOperationException("Test hooks chỉ được bật trong Development/Testing với token không rỗng.");
+
+if (args.Contains("--seed-test", StringComparer.Ordinal) || args.Contains("--reset-db", StringComparer.Ordinal))
+{
+    if (!(app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))) throw new InvalidOperationException("Không chạy seed/reset kiểm thử trong môi trường vận hành.");
+    await using var scope = app.Services.CreateAsyncScope();
+    var seeder = scope.ServiceProvider.GetRequiredService<TestDataSeeder>();
+    seeder.RequireDisposableDatabase();
+    if (args.Contains("--reset-db", StringComparer.Ordinal))
+        await scope.ServiceProvider.GetRequiredService<EcmaDbContext>().Database.EnsureDeletedAsync();
+    await seeder.SeedAsync();
+    return;
+}
 
 if (args.Contains("--seed", StringComparer.Ordinal))
 {
@@ -82,15 +109,15 @@ if (args.Contains("--seed", StringComparer.Ordinal))
     return;
 }
 
-// Configure the HTTP request pipeline.
+// Safe errors in every environment; detailed diagnostics remain in server logs.
+app.UseExceptionHandler("/error");
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/error");
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+if (!(app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))) app.UseHttpsRedirection();
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.Value?.Any(char.IsUpper) == true)
@@ -103,10 +130,13 @@ app.Use(async (context, next) =>
 });
 app.UseRouting();
 
+// Static files do not count as authenticated session activity (SRS 10.2).
+app.UseStaticFiles();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
-app.MapStaticAssets();
+app.MapStaticAssets().ShortCircuit();
 
 app.MapControllers().WithStaticAssets();
 

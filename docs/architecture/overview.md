@@ -1,36 +1,15 @@
-# Architecture overview
+# Kiến trúc ECMA
 
-## Observed baseline
+Nguồn kiến trúc hiện hành là [SRS §10](../product/SRS_ECMA.md). Repo có bốn project: Domain, thư mục hiện hữu `EMCA.Application`, Infrastructure và Web. Tên Application hiện hữu được giữ nguyên; không có frontend riêng hoặc API nội bộ phục vụ Razor.
 
-The solution contains `src/ECMA.Web/ECMA.Web.csproj`, `src/ECMA.Application/ECMA.Application.csproj`, and `src/ECMA.Domain/ECMA.Domain.csproj`. Common `net10.0`, nullability, and implicit-using settings are in `Directory.Build.props`; there are no PackageReferences or SDK pin. Domain and Application contain no source files because the referenced Phase 1 files were absent during restructuring.
+Luồng: trình duyệt → MVC Controller → Application service → hợp đồng repository/unit of work → Infrastructure/EF Core → PostgreSQL. Controller chỉ xử lý HTTP, form, redirect và ViewModel. CheckInService và UserManagementService nằm trong Application; cookie, phiên và returnUrl thuộc Web.
 
-Current request flow is Browser → ASP.NET Core MVC → `HomeController` → Razor Views. `Index`, `Privacy`, and `Error` are template pages, not product features.
+Domain chỉ dùng BCL: User, Event, AgendaItem, Registration, enum, validation và Result. Các hợp đồng repository hiện hữu cũng nằm trong Domain để giữ tương thích với bố cục code. Application phụ thuộc Domain; Infrastructure phụ thuộc Application/Domain; Web lắp ghép DI. Không có MediatR, CQRS hoặc generic repository.
 
-`src/ECMA.Web/Program.cs` registers `AddControllersWithViews`, builds the app, configures production exception handling at `/Home/Error` and HSTS, HTTPS redirection, routing, authorization middleware, `MapStaticAssets`, and conventional `{controller=Home}/{action=Index}/{id?}` routing with `.WithStaticAssets()`. Preserve these modern .NET 10 static-asset conventions.
+Event chỉ lưu Draft/Published/Cancelled; Completed suy ra theo EndAt. Các thao tác ghi khóa User trước Event rồi đọc lại dữ liệu hiện tại. Mọi sửa aggregate chương trình dùng cùng khóa Event; hủy Event và đăng ký Confirmed dùng chung transaction. Quản trị tài khoản dùng advisory lock chung và khóa tài khoản để bảo vệ Admin cuối cùng, đồng bộ với tạo Event. Các race được kiểm tra bằng PostgreSQL thật.
 
-## Implemented Domain/Application baseline
+Xác thực cookie dùng Identity PasswordHasher qua adapter. Mỗi request xác thực đọc quyền/trạng thái/stamp hiện tại; đổi password cập nhật hash/stamp có điều kiện nguyên tử. Ticket store theo phiên trong bộ nhớ đảm bảo idle 30 phút và không làm lùi mốc hoạt động khi request đồng thời. Restart yêu cầu đăng nhập lại; triển khai nhiều tiến trình cần ticket store chia sẻ trước khi mở rộng.
 
-Task 01 implements pure BCL Domain entities, policies, state transitions, and Application use-case services/ports. The aggregate boundaries are `User`, `Event` (tags, timeline, ticket-type configuration), and `Order` (items, tickets, check-in history). Cross-aggregate facts enter policies through use-case parameters or narrow repository queries; Domain never calls a repository. `TicketType.Sold` changes only through the inventory port so Task 02 can provide an atomic PostgreSQL implementation.
+Một Clock singleton đồng thời là TimeProvider của cookie middleware. Chỉ Development/Testing với token riêng mới có test hooks. File tĩnh bỏ qua xác thực nên không gia hạn phiên.
 
-Application uses `Result<T>`/`Error`, one `AccessPolicy`, narrow repositories/read queries, `IClock`, `IPasswordHasher`, `ITicketCodeGenerator`, `IOperationLog`, and one narrow `IUnitOfWork`. Read ports return DTOs rather than entities or `IQueryable`. The accepted BR-REG-02 limitation is that per-user count checks do not serialize concurrent orders by the same user.
-
-Browser → MVC Controllers → Application services → Infrastructure adapters/EF Core DbContext → PostgreSQL. Controllers return server-rendered Razor Views; no separate frontend or JSON API exists. Web is the composition root and depends on Application and Infrastructure; Application depends on Domain. Infrastructure owns persistence, seed/reset, clock, password/code/log adapters, and the maintenance worker. Web owns cookie authentication, principal-backed `ICurrentUser`, HTTP result mapping, ViewModels, controllers, and Razor views.
-
-## Cross-cutting concerns
-
-| Concern | Existing implementation | Required direction |
-|---|---|---|
-| DI | MVC registered in `src/ECMA.Web/Program.cs` | Constructor injection; scoped DbContext/services as appropriate |
-| Authentication | None; no authentication registration/middleware | Accepted cookie authentication and database-stored Identity `PasswordHasher<TUser>` hashes; see decision 0002 |
-| Authorization | `UseAuthorization`, no protected actions/policies | Single role plus resource ownership/event assignment; immediate role/status changes |
-| Validation | Unobtrusive validation partial available; no input forms | ViewModel DataAnnotations, server `ModelState`, service business rules |
-| Errors | Non-development exception handler, request ID error ViewModel | Safe errors without stack traces; log unexpected failures |
-| Logging | Built-in log-level configuration only | `ILogger<T>`; important operations per NFR-14, no secrets/passwords |
-| Time/jobs | None | Testable time source; minute-based idempotent jobs per NFR-11/13 |
-| Tests/CI | No test projects, CI, seed/reset scripts | Focused requirement-linked checks; PostgreSQL proof for database concurrency |
-
-The SRS excludes a standalone audit-log feature but requires operational logs and check-in/undo records. Do not confuse these obligations or build a general audit subsystem.
-
-See [product context](../product/agent-context.md) for feature dependencies and unresolved business rules.
-
-Styling direction is Razor with locally compiled Tailwind CSS v4 per [decision 0003](../decisions/0003-razor-tailwind-styling.md). `src/ECMA.Web/package.json` and `src/ECMA.Web/bun.lock` declare the Tailwind CLI packages; the layout still uses Bootstrap and no Tailwind build is configured. These asset dependencies do not change the server-rendered architecture.
+Razor encode nội dung, form POST có antiforgery, dữ liệu dùng ViewModel. Tailwind v4 được build bằng Bun, lockfile được commit; publish và Docker có bước CSS. Không có job nền chuyển Completed, vé, thanh toán hoặc Staff.

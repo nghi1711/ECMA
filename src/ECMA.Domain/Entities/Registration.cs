@@ -34,6 +34,14 @@ public sealed class Registration
 
     public bool IsCheckedIn => CheckedInAt is not null;
 
+    public void RecordCheckIn(Guid actorId, DateTime now)
+    {
+        if (Status != RegistrationStatus.Confirmed || IsCheckedIn)
+            throw new InvalidOperationException("Registration cannot be checked in twice or after cancellation.");
+        CheckedInAt = now;
+        CheckedInBy = actorId;
+    }
+
     // BR-REG-02: only SELF cancellations may be confirmed again; ID and code are kept.
     public void Reconfirm(DateTime now)
     {

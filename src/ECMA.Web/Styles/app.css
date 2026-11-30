@@ -54,7 +54,7 @@
   .panel-heading, .section-heading { @apply flex items-end justify-between gap-5 border-b border-stone-200 px-5 py-4 sm:px-6; }
   .panel-heading h2, .section-heading h2 { @apply text-xl font-black tracking-tight; }
   .panel-heading p { @apply mt-1 text-sm text-stone-500; }
-  .table-scroll { @apply overflow-x-auto; }
+  .table-scroll { @apply relative overflow-x-auto; }
   table { @apply w-full min-w-[1050px] border-collapse text-left text-sm; }
   th { @apply border-b border-stone-200 bg-stone-50 px-5 py-3 text-xs font-bold uppercase tracking-wider text-stone-500; }
   td { @apply border-b border-stone-100 px-5 py-4 align-top text-stone-700; }
@@ -102,7 +102,7 @@
   .agenda-actions { @apply flex items-start gap-3 text-sm font-bold; }
   .agenda-actions a { @apply text-emerald-800 hover:underline; }
   .agenda-actions button { @apply text-red-700 hover:underline; }
-  .public-filter-bar { @apply lg:grid-cols-[minmax(16rem,2fr)_minmax(9rem,0.7fr)_minmax(10rem,0.8fr)_minmax(10rem,0.8fr)_auto]; }
+  .public-filter-bar { @apply lg:grid-cols-2 xl:grid-cols-[minmax(16rem,2fr)_minmax(9rem,0.7fr)_minmax(10rem,0.8fr)_minmax(10rem,0.8fr)_auto]; }
   .availability { @apply inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold uppercase tracking-wide; }
   .availability-open { @apply bg-emerald-100 text-emerald-800; }
   .availability-full { @apply bg-amber-100 text-amber-900; }

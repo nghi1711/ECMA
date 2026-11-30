@@ -13,6 +13,9 @@ public sealed class RegistrationRepository(EcmaDbContext context) : IRegistratio
     public Task<Registration?> FindAsync(Guid id, CancellationToken cancellationToken = default) =>
         context.Registrations.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public Task<Registration?> FindByCodeAsync(string code, CancellationToken cancellationToken = default) =>
+        context.Registrations.SingleOrDefaultAsync(x => x.Code == code, cancellationToken);
+
     public Task<Registration?> FindByEventAndUserAsync(Guid eventId, Guid userId, CancellationToken cancellationToken = default) =>
         context.Registrations.SingleOrDefaultAsync(x => x.EventId == eventId && x.UserId == userId, cancellationToken);
 
@@ -21,6 +24,9 @@ public sealed class RegistrationRepository(EcmaDbContext context) : IRegistratio
 
     public Task<bool> CodeExistsAsync(string code, CancellationToken cancellationToken = default) =>
         context.Registrations.AnyAsync(x => x.Code == code, cancellationToken);
+
+    public Task LockCodeAllocationAsync(CancellationToken cancellationToken = default) =>
+        context.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(91735124)", cancellationToken);
 
     public Task<int> CountConfirmedAsync(Guid eventId, CancellationToken cancellationToken = default) =>
         context.Registrations.CountAsync(x => x.EventId == eventId && x.Status == RegistrationStatus.Confirmed, cancellationToken);
@@ -38,6 +44,7 @@ public sealed class RegistrationRepository(EcmaDbContext context) : IRegistratio
 
     public async Task<IReadOnlyList<MyRegistrationRow>> ListForUserAsync(Guid userId, int page, CancellationToken cancellationToken = default)
     {
+        if (page > int.MaxValue / PageSize) return [];
         var rows = await context.Registrations.AsNoTracking().Where(x => x.UserId == userId)
             .Join(context.Events.AsNoTracking(), r => r.EventId, e => e.Id, (r, e) => new { r, e })
             .OrderByDescending(x => x.r.RegisteredAt).ThenBy(x => x.r.Id)
@@ -47,6 +54,7 @@ public sealed class RegistrationRepository(EcmaDbContext context) : IRegistratio
 
     public async Task<IReadOnlyList<ParticipantRow>> ListParticipantsAsync(ParticipantQuery query, CancellationToken cancellationToken = default)
     {
+        if (query.Page > int.MaxValue / PageSize) return [];
         var rows = context.Registrations.AsNoTracking().Where(x => x.EventId == query.EventId)
             .Join(context.Users.AsNoTracking(), r => r.UserId, u => u.Id, (r, u) => new { r, u.Username, u.FullName });
         if (query.Status is not null) rows = rows.Where(x => x.r.Status == query.Status);

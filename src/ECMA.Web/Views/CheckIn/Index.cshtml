@@ -2,7 +2,7 @@
 @{ ViewData["Title"] = "Điểm danh"; }
 <div class="page-shell">
     <a class="back-link" asp-controller="Participants" asp-action="Index" asp-route-eventId="@Model.EventId">Quay lại người tham dự</a>
-    <header class="page-heading"><div><p class="eyebrow">FR-ATT-01–03</p><h1>Điểm danh sự kiện</h1></div></header>
+    <header class="page-heading"><div><p class="eyebrow">Người tham dự</p><h1>Điểm danh sự kiện</h1></div></header>
     @if (TempData["SuccessMessage"] is string message) { <p class="notice notice-success" role="status">@message</p> }
     <form asp-action="Index" asp-route-eventId="@Model.EventId" method="post" class="data-panel" style="padding:24px;max-width:650px">
         @Html.AntiForgeryToken()

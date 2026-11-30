@@ -13,4 +13,5 @@ public interface IEventRepository
     Task<IReadOnlyList<Event>> ListAsync(EventQuery query, DateTime now, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PublicEventRow>> SearchPublicAsync(PublicEventQuery query, DateTime now, CancellationToken cancellationToken = default);
     void Add(Event item);
+    Task<bool> HasUnfinishedForOwnerAsync(Guid ownerId, DateTime now, CancellationToken cancellationToken = default);
 }

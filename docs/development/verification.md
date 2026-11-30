@@ -1,83 +1,73 @@
-# Verification and feature completion
+# Kiểm chứng ECMA
 
-Run commands from the repository root with a .NET 10 SDK. `ECMA.sln` contains Web, Application, and Domain projects but no test projects. No CI, test runner packages, seed/reset scripts, local tool manifest, or PostgreSQL environment is configured. Keep this document current as infrastructure is introduced.
+Chạy từ gốc repo với .NET 10 SDK, PostgreSQL và Bun. Không coi build thành công hoặc test skipped là bằng chứng nghiệp vụ đã đạt.
 
-## Supported baseline commands
+## Build và test
 
-```text
-dotnet --info
+```powershell
+dotnet tool restore
 dotnet restore ECMA.sln
 dotnet build ECMA.sln --no-restore
+$env:ECMA_TEST_CONNECTION_STRING = 'Host=localhost;Port=5432;Database=postgres;Username=<test user>;Password=<password>'
 dotnet test ECMA.sln --no-build
-dotnet run --project src/ECMA.Web/ECMA.Web.csproj --launch-profile http --no-build
 ```
 
-The HTTP profile serves `http://localhost:5028`; the HTTPS profile uses `https://localhost:7076` and HTTP 5028. HTTP-only development may log a missing HTTPS-port warning because HTTPS redirection is configured; use the HTTPS profile with a trusted development certificate when testing HTTPS. Do not suppress production HTTPS protections.
+Test PostgreSQL tạo CSDL ecma_test_* riêng, áp migrations rồi xóa đúng CSDL đó; tài khoản cần CREATEDB. Chỉ dùng server thử nghiệm. Không đặt biến kết nối thì integration test được báo skipped. Domain.Tests gồm domain/application, session và integration; Application.Tests kiểm tra grammar query/Unicode; E2E.Tests còn là placeholder, kiểm tra E2E thực tế dùng script bên dưới.
 
-Use a disposable PostgreSQL database through `ConnectionStrings:ECMA`. Seed with `dotnet run --project src/ECMA.Web -- --seed`; reset and reseed with `--reset-db`. Reset scripts reject database names without `dev` or `test`.
+## Web và đồng hồ kiểm thử
 
-`tests/ECMA.E2E.Tests` is intentionally an empty buildable project reserved for Task 05. `dotnet test` can exit successfully with zero tests; report zero rather than a passing suite.
+Tạo CSDL riêng có tên chứa dev/test. Đặt các biến rồi chạy server:
 
-Test hooks are disabled by default. In a non-Production environment set `TestHooks:Enabled=true` and a non-empty `TestHooks:Token`, then send that token in `X-Test-Token` to `POST /__test/reset`, `/__test/clock` (`instant`, `advanceMinutes`, or `reset` form values), or `/__test/run-jobs`. Disabled or invalid-token requests return 404. Startup fails if hooks are enabled in Production.
-
-## Per-feature checklist
-
-1. Name the full requirement IDs, dependent rules, affected permissions, and observable completion conditions before editing. Translate each condition into a check and expected result.
-2. Restore, build, and run relevant tests. Record commands, exit codes, discovered/executed test counts, and failures. After fixing a failure, rerun the check that failed.
-3. Start the app and verify the affected flow. For template smoke checks, GET `/` and `/Home/Privacy` should return rendered HTML. Stop any server started for verification afterward.
-4. Review `git diff --check`, `git diff`, and `git status --short`, including newly created files (ordinary `git diff` omits untracked content). Separate pre-existing user edits from the task's changes.
-5. Review against the FR/BR/NFR, authorization, validation, and security requirements. Update changed setup/convention/decision documents; do not rewrite the SRS without an explicit requirement change.
-6. Report evidence and anything unverified. A failure/blocker is not Done. No perpetual retry loop: inspect causes; escalate environmental or unresolved product blockers accurately.
-
-## MVC forms and protected operations
-
-- GET renders the intended view, fields, navigation, and labels.
-- Valid POST produces the correct state and redirect; invalid POST returns field/business errors without unintended writes and preserves usable inputs.
-- Missing/invalid antiforgery tokens are rejected; GET does not mutate state.
-- Anonymous access, every relevant role, wrong owner, and unassigned Staff are checked on the server. Test direct requests, not only hidden navigation.
-- Sensitive/extra posted fields cannot change roles, ownership, status, or server-derived price. Return URLs cannot become open redirects.
-- Duplicate rules and race conditions are exercised where relevant; persisted state matches the result.
-- User-provided text renders encoded; errors expose no secrets/stack traces; desktop layout and keyboard/form usability remain intact.
-
-For registration specifically (FR-AUTH-01/02 and BR-AUTH-01..04/08 as amended by decision 0002): the page renders; valid input creates Active Attendee; username/password boundaries and confirmation errors are visible; case-insensitive duplicate usernames are rejected including concurrent submissions; database hashes verify through Identity `PasswordHasher<TUser>`; success redirects as decided; posted role/status fields are ignored/rejected; build and focused tests pass. Authentication uses cookies; verify idle expiry, logout, next-request role/status changes, and rehash persistence where applicable. The redirect remains to be decided.
-
-For Tailwind styling changes, run the actual CSS build once it exists, verify Razor utility detection and generated asset loading, and check deployment includes compiled CSS. Dependencies are installed through Bun, but no repository CSS build script currently exists; `dotnet build` alone does not establish Tailwind compilation.
-
-## Persistence and timed behavior
-
-Follow [persistence prerequisites/conditional migration workflow](../architecture/persistence.md). Generate and inspect migration/snapshot/SQL, build/test, then apply to an authorized development database when available. Verify applied migration history and actual data/constraints. Test concurrency against PostgreSQL, not only an in-memory substitute.
-
-Check time rules just before, at, and after boundaries: 30-minute idle session, 10-minute hold, 24-hour cancellation, sale windows, timeline touching endpoints, and check-in/event completion. Jobs must run each minute and be idempotent. Seed/reset and controllable-time workflows required by NFR-12/13 are absent; add them when the relevant feature needs them and document safe disposable-database scope.
-
-## Setup verification record (2026-10-03)
-
-The setup change is documentation-only. Verification used SDK 10.0.203:
-
-- `dotnet restore ECMA.sln`: succeeded (exit 0).
-- `dotnet build ECMA.sln --no-restore`: succeeded (exit 0), no reported warnings/errors.
-- `dotnet test ECMA.sln --no-build`: succeeded (exit 0), but no test projects exist and zero tests executed. This is not a passing feature suite.
-- The then-root web project was run with the HTTP launch profile in Development on port 5028. HTTP checks returned 200 for `/`, `/Home/Privacy`, `/css/site.css`, and `/lib/bootstrap/dist/css/bootstrap.min.css`; page contents matched the template. The verification server was stopped afterward.
-- The HTTP-only run logged `Failed to determine the https port for redirect.` This is the documented launch-profile limitation, not a build failure. HTTPS/certificate behavior was not tested.
-- `git diff --check`: succeeded. Relative links in all 10 harness documents resolved. All task document contents and the pre-existing project diff were reviewed; an independent read-only review found no actionable issues.
-
-No application source, packages, SRS, or project configuration was changed by that task. Its pre-existing web-project edit was preserved. PostgreSQL connection/migrations, authentication, product flows, and automated feature tests were not verified because those components did not exist.
-## PostgreSQL integration tests
-
-`tests/ECMA.Domain.Tests/PostgresIntegrationTests.cs` covers races and SQL behavior that mocks cannot prove (last seat, double submit, event cancellation vs registration, search wildcards/NFC/UTC+7 dates, agenda insert). Each test creates and drops its own `ecma_test_*` database on the server named by `ECMA_TEST_CONNECTION_STRING`; without the variable these tests are reported as skipped, not passed.
-
-```text
-ECMA_TEST_CONNECTION_STRING="Host=127.0.0.1;Port=5432;Database=postgres;Username=ecma;Password=<dev password>" dotnet test ECMA.sln
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Testing'
+$env:ConnectionStrings__ECMA = 'Host=localhost;Database=ecma_test_web;Username=<test user>;Password=<password>'
+$env:TestHooks__Enabled = 'true'
+$env:TestHooks__Token = '<random local test token>'
+dotnet run --project src/ECMA.Web --no-launch-profile -- --seed-test
+dotnet run --project src/ECMA.Web --no-launch-profile --urls http://127.0.0.1:5028
 ```
 
-The account needs `CREATEDB`. Use a disposable development server only. Case-insensitive Vietnamese search relies on a UTF-8 database locale (the pinned `postgres` image default); a `C` locale does not fold non-ASCII letters.
+Test hooks mặc định tắt, chỉ cho Development/Testing với token không rỗng. Bật trong môi trường khác làm startup thất bại. POST /__test/clock nhận instant ISO 8601, advanceMinutes hoặc reset=true; POST /__test/reset đặt lại đúng CSDL thử nghiệm đã cấu hình và seed. Header X-Test-Token bắt buộc; token sai/tắt trả 404. Không có run-jobs vì Completed được suy ra, không cần worker.
 
-## Verification record (2026-10-25): agenda, public search, registration, participants
+Trong terminal khác:
 
-Scope: task sheet items 7–13 (FR-SCH-01..03, FR-SRCH-01..03, FR-REG-01..04, FR-PART-01..04, plus BR-EVT-04 registration cascade). SDK 10.0.402, PostgreSQL 18.3 (UTF-8 locale) on a local disposable server.
+```powershell
+$env:ECMA_TEST_TOKEN = '<same local test token>'
+$env:ECMA_HTTP_URL = 'http://127.0.0.1:5028'
+python scripts/verify-http.py
+npm.cmd install --prefix .temp/browser playwright --ignore-scripts
+node scripts/verify-browser.cjs
+```
 
-- `dotnet build ECMA.sln`: succeeded. Pre-existing warnings remain (CS0108 in Domain results, a missing `ECMA.Application` reference in the empty `ECMA.Application.Tests` project).
-- `dotnet test ECMA.sln` without `ECMA_TEST_CONNECTION_STRING`: 70 passed, 8 skipped. With it: 78 passed, 0 skipped; repeated three times with the same result.
-- Migration `AddRegistrations` only creates `registrations` (unique code and `(event_id, user_id)`, FK restrict, status/cancellation/check-in check constraints). The `AgendaItem` key change is model-only (no schema operation). Applied to the local `ecma_dev` database; `migrations list` shows all three migrations.
-- Regression: adding an agenda item previously failed with HTTP 500 (`DbUpdateConcurrencyException`, EF issued UPDATE for the new item). `AgendaItem.Id` is now `ValueGeneratedNever`; `AddAgenda_ToDraft_IsInsertedAndPersisted` fails without the fix and passes with it.
-- HTTP checks against the running app (HTTPS, real cookies and antiforgery tokens, curl): 118/118 passed. They cover agenda add/overlap/touching boundary/5-minute rule/lock after publish; search keyword (case, diacritics, literal `%`), type and inclusive UTC+7 date filters, invalid/repeated `page`; details visibility (Guest/owner/other organizer/registrant for Draft, Completed, Cancelled), invalid/unknown IDs, encoded agenda content, returnUrl to details; registration order (§4.3) including owner 403, already registered, full, closed after start, MANAGER block; My registrations, self-cancel (403/404/idempotent "Đã hủy"/re-register keeps code); participant list permissions, filters, search by code, stats, Absent only when Completed; manager cancel reason 400, posted `CancelSource` ignored; event cancellation cascading to EVENT while earlier MANAGER cancellation is kept. Start/end boundaries were simulated by shifting event times in the database because no test clock hook exists yet.
-- Not verified: visual rendering in Chrome/Edge at 1024 px, and NFR-05 performance.
+Hai script reset CSDL thông qua hook: chỉ trỏ vào server dùng một lần và chạy tuần tự. HTTP kiểm tra cookie/antiforgery, vai trò, hidden/not-found, dữ liệu sai, Unicode/encoding, vòng đời, quyền quản trị, thu hồi phiên và mốc idle. Browser script dùng Chrome/Edge đã cài; kiểm tra CSS, 1024px, luồng và pageerror. Ảnh lưu .temp/browser-results; không commit runtime artifact.
+
+## CSS, publish và migrations
+
+```powershell
+Set-Location src/ECMA.Web
+bun install --frozen-lockfile
+bun run build:css
+Set-Location ../..
+dotnet publish src/ECMA.Web -c Release -o .temp/publish
+docker build -t ecma-local .
+dotnet ef migrations has-pending-model-changes --project src/ECMA.Infrastructure --startup-project src/ECMA.Web --no-build
+```
+
+Publish tự build CSS và chứa wwwroot cùng danh mục địa điểm. Docker build CSS ở stage Bun riêng. Không dùng SkipCssBuild nếu pipeline chưa build CSS. Mỗi thay đổi schema cần migration được review trước khi áp; kiểm tra migration history thật sau khi áp.
+
+## Hiệu năng NFR-05
+
+Dùng CSDL dev/test mới trống đã áp migrations và seed Admin bằng --seed. Nạp scripts/performance-fixture.sql bằng psql với ON_ERROR_STOP=1; script từ chối CSDL không có dev/test hoặc đã có Event. Kết quả phải đúng 1000 Event và 10000 Registration. Chạy server riêng không bật hooks trên CSDL này:
+
+```powershell
+$env:ECMA_HTTP_URL = 'http://127.0.0.1:5030'
+python scripts/verify-performance.py
+```
+
+Script warmup rồi tạo 10 client riêng, mỗi client 10 yêu cầu. Tiêu chí ≥95/100 phản hồi trong 3 giây. Ghi CPU/RAM, hệ điều hành, PostgreSQL, cấu hình runtime và mạng cùng kết quả; số đo local không phải cam kết môi trường vận hành.
+
+## Review
+
+Rà git diff --check, toàn bộ diff và file mới; đối chiếu FR/BR/quyền/thứ tự lỗi. Kiểm tra persisted state và race ở PostgreSQL. Dừng server/container do phiên kiểm thử tạo sau khi xong; không reset/drop CSDL người dùng.
+
+Báo cáo mới nhất: [COMPLETION_AUDIT.md](../testing/COMPLETION_AUDIT.md). Các tài liệu TV5 cũ là snapshot lịch sử, không thay thế báo cáo hiện hành.

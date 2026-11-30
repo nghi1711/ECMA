@@ -1,6 +1,7 @@
 using ECMA.Domain.Entities;
 using ECMA.Domain.Enums;
 using ECMA.Web.Services;
+using EMCA.Application.Services;
 using Xunit;
 
 namespace ECMA.Domain.Tests;

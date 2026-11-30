@@ -11,15 +11,27 @@ public sealed class EventRepository(EcmaDbContext context) : IEventRepository
     public async Task<Event?> FindAsync(Guid id, bool forUpdate, CancellationToken cancellationToken = default)
     {
         if (forUpdate)
+        {
             await context.Database.ExecuteSqlInterpolatedAsync($"SELECT id FROM events WHERE id = {id} AND NOT is_deleted FOR UPDATE", cancellationToken);
+            // Refresh all aggregate members after acquiring the lock, including agenda deletions.
+            foreach (var entry in context.ChangeTracker.Entries<AgendaItem>().Where(x => x.Entity.EventId == id).ToArray())
+                entry.State = EntityState.Detached;
+            var tracked = context.Events.Local.SingleOrDefault(x => x.Id == id);
+            if (tracked is not null) context.Entry(tracked).State = EntityState.Detached;
+        }
         return await context.Events.Include(x => x.AgendaItems).SingleOrDefaultAsync(x => x.Id == id && !x.IsDeleted, cancellationToken);
     }
 
     public async Task<IReadOnlyList<Event>> ListAsync(EventQuery query, DateTime now, CancellationToken cancellationToken = default)
     {
+        if (query.Page > int.MaxValue / 20) return [];
         IQueryable<Event> items = context.Events.AsNoTracking().Where(x => !x.IsDeleted);
         if (query.Role != UserRole.Admin) items = items.Where(x => x.OwnerId == query.ActorId);
-        if (query.Keyword is not null) items = items.Where(x => EF.Functions.ILike(x.Title, $"%{query.Keyword}%"));
+        if (query.Keyword is not null)
+        {
+            var keyword = query.Keyword.ToLowerInvariant();
+            items = items.Where(x => x.Title.ToLower().Contains(keyword));
+        }
         if (query.Type is not null) items = items.Where(x => x.Type == query.Type);
         if (query.Status is EffectiveEventStatus.Completed) items = items.Where(x => x.Status == EventStatus.Published && x.EndAt <= now);
         else if (query.Status is EffectiveEventStatus.Published) items = items.Where(x => x.Status == EventStatus.Published && x.EndAt > now);
@@ -30,6 +42,7 @@ public sealed class EventRepository(EcmaDbContext context) : IEventRepository
     // BR-SRCH-01/02: published events that have not ended, ordered by start then ID.
     public async Task<IReadOnlyList<PublicEventRow>> SearchPublicAsync(PublicEventQuery query, DateTime now, CancellationToken cancellationToken = default)
     {
+        if (query.Page > int.MaxValue / 20) return [];
         var items = context.Events.AsNoTracking().Where(x => !x.IsDeleted && x.Status == EventStatus.Published && x.EndAt > now);
         if (query.Keyword is not null)
         {
@@ -47,4 +60,8 @@ public sealed class EventRepository(EcmaDbContext context) : IEventRepository
     }
 
     public void Add(Event item) => context.Events.Add(item);
+
+    public Task<bool> HasUnfinishedForOwnerAsync(Guid ownerId, DateTime now, CancellationToken cancellationToken = default) =>
+        context.Events.AnyAsync(x => x.OwnerId == ownerId && !x.IsDeleted &&
+            (x.Status == EventStatus.Draft || x.Status == EventStatus.Published && x.EndAt > now), cancellationToken);
 }
