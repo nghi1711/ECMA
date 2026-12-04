@@ -8,7 +8,7 @@ const token = process.env.ECMA_TEST_TOKEN;
 assert(token, 'Set ECMA_TEST_TOKEN for a disposable test server.');
 
 (async () => {
-  for (const channel of ['chrome', 'msedge']) {
+  for (const channel of (process.env.ECMA_BROWSERS || 'chrome,msedge').split(',').map(s => s.trim()).filter(Boolean)) {
     const reset = await fetch(baseURL + '/__test/reset', { method: 'POST', headers: { 'X-Test-Token': token } });
     assert.equal(reset.status, 200);
     const browser = await chromium.launch({ channel, headless: true });
